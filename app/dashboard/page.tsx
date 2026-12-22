@@ -1,0 +1,183 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { supabase } from "../../lib/supabase";
+import { Users, Repeat, Phone, ArrowLeft, UserPlus, Clock } from "lucide-react";
+
+type ClientRow = {
+  id: string;
+  phone: string;
+  visit_count: number;
+  last_visit_at: string | null;
+  created_at: string;
+};
+
+export default function DashboardPage() {
+  const [loading, setLoading] = useState(true);
+  const [clients, setClients] = useState<ClientRow[]>([]);
+  const [stats, setStats] = useState({
+    totalClients: 0,
+    totalVisits: 0,
+    returning: 0,
+    lapsed: 0,
+  });
+
+  async function loadData() {
+    setLoading(true);
+
+    const { data: merchant } = await supabase
+      .from("merchants")
+      .select("id")
+      .limit(1)
+      .single();
+
+    if (!merchant) {
+      setLoading(false);
+      return;
+    }
+
+    const { data: clientData } = await supabase
+      .from("clients")
+      .select("id, phone, visit_count, last_visit_at, created_at")
+      .eq("merchant_id", merchant.id)
+      .order("created_at", { ascending: false });
+
+    const list = (clientData || []) as ClientRow[];
+    setClients(list);
+
+    const { count: visitsCount } = await supabase
+      .from("visits")
+      .select("*", { count: "exact", head: true })
+      .eq("merchant_id", merchant.id);
+
+    const returning = list.filter((c) => (c.visit_count || 0) > 1).length;
+    const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    const lapsed = list.filter(
+      (c) => c.last_visit_at && new Date(c.last_visit_at).getTime() < ninetyDaysAgo
+    ).length;
+
+    setStats({
+      totalClients: list.length,
+      totalVisits: visitsCount || 0,
+      returning,
+      lapsed,
+    });
+
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  function statusTag(c: ClientRow) {
+    const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    if (c.last_visit_at && new Date(c.last_visit_at).getTime() < ninetyDaysAgo) {
+      return <span className="tag tag-lapsed">Lapsed</span>;
+    }
+    if ((c.visit_count || 0) > 1) {
+      return <span className="tag tag-returning">Returning</span>;
+    }
+    return <span className="tag tag-new">New</span>;
+  }
+
+  function timeAgo(dateStr: string | null) {
+    if (!dateStr) return "—";
+    const diff = Date.now() - new Date(dateStr).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    const days = Math.floor(hrs / 24);
+    return `${days}d ago`;
+  }
+
+  return (
+    <div className="dash-shell">
+      <div className="dash-top">
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <Link href="/" className="btn btn-outline" style={{ padding: "8px 12px" }}>
+            <ArrowLeft size={16} /> Home
+          </Link>
+          <span className="dash-title">Rekap · Dashboard</span>
+        </div>
+        <div className="dash-actions">
+          <Link href="/cashier" className="btn btn-primary">
+            <Phone size={16} /> Cashier Capture
+          </Link>
+        </div>
+      </div>
+
+      {loading ? (
+        <p style={{ color: "var(--muted)" }}>Loading...</p>
+      ) : (
+        <>
+          <div className="stats-grid">
+            <div className="stat-card">
+              <div className="stat-label">Customers</div>
+              <div className="stat-value">{stats.totalClients}</div>
+              <div className="stat-sub">Captured base</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">Visits</div>
+              <div className="stat-value">{stats.totalVisits}</div>
+              <div className="stat-sub">Logged total</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">Returning</div>
+              <div className="stat-value">{stats.returning}</div>
+              <div className="stat-sub">2+ visits</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">Lapsed</div>
+              <div className="stat-value">{stats.lapsed}</div>
+              <div className="stat-sub">90+ days away</div>
+            </div>
+          </div>
+
+          <div className="dash-card">
+            <div className="dash-card-header">
+              <span className="dash-card-title">
+                <Users size={18} style={{ verticalAlign: "middle", marginRight: 6, color: "var(--accent)" }} />
+                Customer Base
+              </span>
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                {clients.length} total
+              </span>
+            </div>
+
+            {clients.length === 0 ? (
+              <p style={{ fontSize: 14, color: "var(--muted)" }}>
+                No customers yet. Use the Cashier Capture screen to add the first one.
+              </p>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table className="client-table">
+                  <thead>
+                    <tr>
+                      <th>Phone</th>
+                      <th>Visits</th>
+                      <th>Last Visit</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {clients.map((c) => (
+                      <tr key={c.id}>
+                        <td style={{ fontWeight: 600 }}>{c.phone}</td>
+                        <td>{c.visit_count}</td>
+                        <td>{timeAgo(c.last_visit_at)}</td>
+                        <td>{statusTag(c)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
