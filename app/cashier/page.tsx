@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "../../lib/supabase";
 import { ArrowLeft, Phone, CheckCircle2, UserPlus } from "lucide-react";
 import Link from "next/link";
 
@@ -19,7 +19,6 @@ export default function CashierPage() {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [recent, setRecent] = useState<RecentClient[]>([]);
 
-  // For MVP before auth is wired, we fetch the first merchant in the DB
   async function getMerchantId() {
     const { data } = await supabase.from("merchants").select("id").limit(1).single();
     return data?.id;
@@ -64,7 +63,6 @@ export default function CashierPage() {
         return;
       }
 
-      // Check if client already exists
       const { data: existing } = await supabase
         .from("clients")
         .select("id, visit_count")
@@ -75,7 +73,6 @@ export default function CashierPage() {
       let clientId = existing?.id;
 
       if (existing) {
-        // Returning client -> update count + last_visit
         await supabase
           .from("clients")
           .update({
@@ -84,7 +81,6 @@ export default function CashierPage() {
           })
           .eq("id", existing.id);
       } else {
-        // New client -> insert
         const { data: inserted, error: insertError } = await supabase
           .from("clients")
           .insert({
@@ -101,7 +97,6 @@ export default function CashierPage() {
         clientId = inserted.id;
       }
 
-      // Log the visit
       await supabase.from("visits").insert({
         merchant_id: merchantId,
         client_id: clientId,
