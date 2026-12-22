@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { Users, Repeat, Phone, ArrowLeft, MessageSquare } from "lucide-react";
+import { Users, Phone, ArrowLeft, MessageSquare } from "lucide-react";
 
 type ClientRow = {
   id: string;
@@ -21,6 +21,8 @@ export default function DashboardPage() {
     totalVisits: 0,
     returning: 0,
     lapsed: 0,
+    responses: 0,
+    avgRating: 0,
   });
 
   async function loadData() {
@@ -51,6 +53,16 @@ export default function DashboardPage() {
       .select("*", { count: "exact", head: true })
       .eq("merchant_id", merchant.id);
 
+    const { data: surveyData } = await supabase
+      .from("surveys")
+      .select("rating")
+      .eq("merchant_id", merchant.id)
+      .not("rating", "is", null);
+
+    const rated = (surveyData || []).map((s) => s.rating as number);
+    const avgRating =
+      rated.length > 0 ? rated.reduce((a, b) => a + b, 0) / rated.length : 0;
+
     const returning = list.filter((c) => (c.visit_count || 0) > 1).length;
     const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
     const lapsed = list.filter(
@@ -62,6 +74,8 @@ export default function DashboardPage() {
       totalVisits: visitsCount || 0,
       returning,
       lapsed,
+      responses: rated.length,
+      avgRating,
     });
 
     setLoading(false);
@@ -116,6 +130,18 @@ export default function DashboardPage() {
         <p style={{ color: "var(--muted)" }}>Loading...</p>
       ) : (
         <>
+          <div className="sentiment-bar">
+            <div>
+              <div style={{ fontSize: 12, color: "var(--muted)" }}>Average sentiment</div>
+              <div className="sentiment-score">
+                {stats.avgRating > 0 ? `${stats.avgRating.toFixed(1)} / 5` : "No ratings yet"}
+              </div>
+            </div>
+            <div style={{ textAlign: "right", fontSize: 13, color: "var(--muted)" }}>
+              {stats.responses} response{stats.responses === 1 ? "" : "s"}
+            </div>
+          </div>
+
           <div className="stats-grid">
             <div className="stat-card">
               <div className="stat-label">Customers</div>
