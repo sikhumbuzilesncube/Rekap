@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { ArrowLeft, MessageSquare, AlertTriangle, Send } from "lucide-react";
+import { ArrowLeft, MessageSquare, AlertTriangle } from "lucide-react";
 
 type Survey = {
   id: string;
@@ -12,7 +12,12 @@ type Survey = {
   rating: number | null;
   sent_at: string | null;
   created_at: string;
-  clients?: { phone: string; dob_day: number | null; dob_month: number | null };
+  clients?: {
+    phone: string;
+    dob_day: number | null;
+    dob_month: number | null;
+    dob_declined_until: string | null;
+  };
 };
 
 const EMOJIS = [
@@ -27,12 +32,21 @@ export default function SurveysPage() {
   const [surveys, setSurveys] = useState<Survey[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [dobInput, setDobInput] = useState<Record<string, string>>({});
+  const [dobMessage, setDobMessage] = useState<Record<string, string>>({});
+
+  async function getMerchantId() {
+    const { data } = await supabase.from("merchants").select("id").limit(1).single();
+    return data?.id;
+  }
 
   async function loadSurveys() {
     setLoading(true);
     const { data, error } = await supabase
       .from("surveys")
-      .select("id, client_id, status, rating, sent_at, created_at, clients(phone, dob_day, dob_month)")
+      .select(
+        "id, client_id, status, rating, sent_at, created_at, clients(phone, dob_day, dob_month, dob_declined_until)"
+      )
       .order("created_at", { ascending: false })
       .limit(30);
     if (!error && data) {
@@ -47,8 +61,8 @@ export default function SurveysPage() {
 
   async function handleReply(survey: Survey, rating: number) {
     setActiveId(survey.id);
+    const merchantId = await getMerchantId();
 
-    // 1. Update survey with emoji rating
     await supabase
       .from("surveys")
       .update({
@@ -58,47 +72,100 @@ export default function SurveysPage() {
       })
       .eq("id", survey.id);
 
-    // 2. Log inbound message
-    await supabase.from("messages").insert({
-      merchant_id: (await getMerchantId())!,
-      client_id: survey.client_id,
-      direction: "inbound",
-      body: `Emoji reply: ${rating}/5`,
-      message_type: "survey",
-    });
+    if (merchantId) {
+      await supabase.from("messages").insert({
+        merchant_id: merchantId,
+        client_id: survey.client_id,
+        direction: "inbound",
+        body: `Emoji reply: ${rating}/5`,
+        message_type: "survey",
+      });
 
-    // 3. If positive (4 or 5) and no DOB -> send simulated DOB question
-    if (rating >= 4) {
-      const client = survey.clients;
-      if (!client?.dob_day) {
+      if (rating >= 4 && !survey.clients?.dob_day) {
         await supabase.from("messages").insert({
-          merchant_id: (await getMerchantId())!,
+          merchant_id: merchantId,
           client_id: survey.client_id,
           direction: "outbound",
           body: "Thanks! 🎉 Want a free birthday treat? Reply with your birthday as DD/MM (e.g. 14/03). Reply SKIP to skip.",
           message_type: "survey",
         });
       }
-    }
 
-    // 4. If negative (1 or 2) -> send apology + alert style log
-    if (rating <= 2) {
-      await supabase.from("messages").insert({
-        merchant_id: (await getMerchantId())!,
-        client_id: survey.client_id,
-        direction: "outbound",
-        body: "Sorry to hear that. We want to make it right. Someone from the restaurant will reach out shortly.",
-        message_type: "survey",
-      });
+      if (rating <= 2) {
+        await supabase.from("messages").insert({
+          merchant_id: merchantId,
+          client_id: survey.client_id,
+          direction: "outbound",
+          body: "Sorry to hear that. We want to make it right. Someone from the restaurant will reach out shortly.",
+          message_type: "survey",
+        });
+      }
     }
 
     await loadSurveys();
     setActiveId(null);
   }
 
-  async function getMerchantId() {
-    const { data } = await supabase.from("merchants").select("id").limit(1).single();
-    return data?.id;
+  async function handleDobSubmit(survey: Survey) {
+    const raw = (dobInput[survey.id] || "").trim().toUpperCase();
+    if (!raw) return;
+
+    const merchantId = await getMerchantId();
+
+    if (raw === "SKIP" || raw === "NO" || raw === "LATER") {
+      const until = new Date();
+      until.setDate(until.getDate() + 180);
+      await supabase
+        .from("clients")
+        .update({ dob_declined_until: until.toISOString() })
+        .eq("id", survey.client_id);
+
+      if (merchantId) {
+        await supabase.from("messages").insert({
+          merchant_id: merchantId,
+          client_id: survey.client_id,
+          direction: "inbound",
+          body: "SKIP",
+          message_type: "survey",
+        });
+      }
+      setDobMessage((m) => ({ ...m, [survey.id]: "DOB skipped for 180 days." }));
+      setDobInput((d) => ({ ...d, [survey.id]: "" }));
+      await loadSurveys();
+      return;
+    }
+
+    const match = raw.match(/^(\d{1,2})[\/\-](\d{1,2})$/);
+    if (!match) {
+      setDobMessage((m) => ({ ...m, [survey.id]: "Invalid format. Use DD/MM e.g. 14/03" }));
+      return;
+    }
+
+    const day = parseInt(match[1], 10);
+    const month = parseInt(match[2], 10);
+    if (day < 1 || day > 31 || month < 1 || month > 12) {
+      setDobMessage((m) => ({ ...m, [survey.id]: "Invalid date. Use DD/MM e.g. 14/03" }));
+      return;
+    }
+
+    await supabase
+      .from("clients")
+      .update({ dob_day: day, dob_month: month, dob_declined_until: null })
+      .eq("id", survey.client_id);
+
+    if (merchantId) {
+      await supabase.from("messages").insert({
+        merchant_id: merchantId,
+        client_id: survey.client_id,
+        direction: "inbound",
+        body: `${day}/${month}`,
+        message_type: "survey",
+      });
+    }
+
+    setDobMessage((m) => ({ ...m, [survey.id]: `Birthday saved: ${day}/${month} 🎂` }));
+    setDobInput((d) => ({ ...d, [survey.id]: "" }));
+    await loadSurveys();
   }
 
   return (
@@ -120,7 +187,11 @@ export default function SurveysPage() {
       ) : surveys.length === 0 ? (
         <div className="dash-card">
           <p style={{ fontSize: 14, color: "var(--muted)" }}>
-            No surveys yet. Go to <Link href="/cashier" style={{ color: "var(--accent)", fontWeight: 600 }}>Cashier Capture</Link> and add a customer — a survey row will be created automatically.
+            No surveys yet. Go to{" "}
+            <Link href="/cashier" style={{ color: "var(--accent)", fontWeight: 600 }}>
+              Cashier Capture
+            </Link>{" "}
+            and add a customer — a survey row will be created automatically.
           </p>
         </div>
       ) : (
@@ -183,10 +254,42 @@ export default function SurveysPage() {
               </div>
             )}
 
-            {s.status === "answered" && (s.rating || 0) >= 4 && !s.clients?.dob_day && (
-              <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>
-                DOB request queued to customer (reply DD/MM or SKIP).
-              </p>
+            {s.status === "answered" && (s.rating || 0) >= 4 && (
+              <div style={{ marginTop: 10 }}>
+                {s.clients?.dob_day && s.clients?.dob_month ? (
+                  <div className="dob-saved">
+                    🎂 Birthday saved: {s.clients.dob_day}/{s.clients.dob_month}
+                  </div>
+                ) : (
+                  <>
+                    <p style={{ fontSize: 12, color: "var(--muted)" }}>
+                      DOB request queued. Simulate customer reply:
+                    </p>
+                    <div className="dob-reply-row">
+                      <input
+                        className="text-input"
+                        placeholder="DD/MM or SKIP"
+                        value={dobInput[s.id] || ""}
+                        onChange={(e) =>
+                          setDobInput((d) => ({ ...d, [s.id]: e.target.value }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => handleDobSubmit(s)}
+                      >
+                        Reply
+                      </button>
+                    </div>
+                    {dobMessage[s.id] && (
+                      <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
+                        {dobMessage[s.id]}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
             )}
           </div>
         ))
