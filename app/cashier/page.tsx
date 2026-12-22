@@ -97,10 +97,25 @@ export default function CashierPage() {
         clientId = inserted.id;
       }
 
-      await supabase.from("visits").insert({
-        merchant_id: merchantId,
-        client_id: clientId,
-      });
+      // Log the visit and get its ID
+      const { data: visitRow } = await supabase
+        .from("visits")
+        .insert({
+          merchant_id: merchantId,
+          client_id: clientId,
+        })
+        .select("id")
+        .single();
+
+      // Queue the survey row automatically
+      if (visitRow) {
+        await supabase.from("surveys").insert({
+          merchant_id: merchantId,
+          client_id: clientId,
+          visit_id: visitRow.id,
+          status: "pending",
+        });
+      }
 
       setMessage({
         type: "success",
