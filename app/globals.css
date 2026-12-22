@@ -668,4 +668,40 @@ a {
 .rating-bad { background: #fee2e2; color: #991b1b; }
 .rating-pending { background: #f1f5f9; color: #475569; }
 
-
+/* DOB REPLY + DASHBOARD RATING */
+.dob-reply-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.dob-reply-row .text-input {
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.dob-reply-row .btn {
+  padding: 10px 14px;
+  font-size: 14px;
+}
+.dob-saved {
+  font-size: 13px;
+  color: #166534;
+  background: #dcfce7;
+  border: 1px solid #bbf7d0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin-top: 10px;
+}
+.sentiment-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+.sentiment-score {
+  font-size: 24px;
+  font-weight: 600;
+}
