@@ -159,8 +159,8 @@ export default function DashboardPage() {
           <Link href="/surveys" className="btn btn-outline">
             <MessageSquare size={16} /> Surveys
           </Link>
-          <Link href="/cashier" className="btn btn-primary">
-            <Phone size={16} /> Cashier
+          <Link href="/cashier-login" className="btn btn-primary">
+            <Phone size={16} /> Cashier Sign-in
           </Link>
           <button className="btn btn-outline" onClick={handleLogout}>
             <LogOut size={16} /> Logout
