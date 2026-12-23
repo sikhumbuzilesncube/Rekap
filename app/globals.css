@@ -774,3 +774,41 @@ a {
   font-size: 14px;
   margin-bottom: 12px;
 }
+
+/* GENERAL CAMPAIGNS */
+.campaign-box {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.campaign-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+@media (min-width: 640px) {
+  .campaign-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.campaign-preview {
+  background: var(--bg);
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 14px;
+  margin-top: 12px;
+  white-space: pre-wrap;
+}
+.audience-pill {
+  display: inline-block;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-left: 6px;
+}
