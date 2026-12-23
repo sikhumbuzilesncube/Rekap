@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { Users, Phone, ArrowLeft, MessageSquare, Gift } from "lucide-react";
+import { Users, Phone, ArrowLeft, MessageSquare, Gift, LogOut } from "lucide-react";
 
 type ClientRow = {
   id: string;
@@ -14,6 +15,9 @@ type ClientRow = {
 };
 
 export default function DashboardPage() {
+  const router = useRouter();
+  const [merchantId, setMerchantId] = useState<string | null>(null);
+  const [restaurantName, setRestaurantName] = useState("");
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [stats, setStats] = useState({
@@ -25,24 +29,11 @@ export default function DashboardPage() {
     avgRating: 0,
   });
 
-  async function loadData() {
-    setLoading(true);
-
-    const { data: merchant } = await supabase
-      .from("merchants")
-      .select("id")
-      .limit(1)
-      .single();
-
-    if (!merchant) {
-      setLoading(false);
-      return;
-    }
-
+  async function loadData(mid: string) {
     const { data: clientData } = await supabase
       .from("clients")
       .select("id, phone, visit_count, last_visit_at, created_at")
-      .eq("merchant_id", merchant.id)
+      .eq("merchant_id", mid)
       .order("created_at", { ascending: false });
 
     const list = (clientData || []) as ClientRow[];
@@ -51,12 +42,12 @@ export default function DashboardPage() {
     const { count: visitsCount } = await supabase
       .from("visits")
       .select("*", { count: "exact", head: true })
-      .eq("merchant_id", merchant.id);
+      .eq("merchant_id", mid);
 
     const { data: surveyData } = await supabase
       .from("surveys")
       .select("rating")
-      .eq("merchant_id", merchant.id)
+      .eq("merchant_id", mid)
       .not("rating", "is", null);
 
     const rated = (surveyData || []).map((s) => s.rating as number);
@@ -77,13 +68,36 @@ export default function DashboardPage() {
       responses: rated.length,
       avgRating,
     });
-
-    setLoading(false);
   }
 
   useEffect(() => {
-    loadData();
-  }, []);
+    async function init() {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) {
+        router.push("/login");
+        return;
+      }
+      const { data: merchant } = await supabase
+        .from("merchants")
+        .select("id, name")
+        .eq("user_id", session.session.user.id)
+        .maybeSingle();
+      if (!merchant) {
+        router.push("/onboarding");
+        return;
+      }
+      setMerchantId(merchant.id);
+      setRestaurantName(merchant.name);
+      await loadData(merchant.id);
+      setLoading(false);
+    }
+    init();
+  }, [router]);
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    router.push("/login");
+  }
 
   function statusTag(c: ClientRow) {
     const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
@@ -107,6 +121,14 @@ export default function DashboardPage() {
     return `${days}d ago`;
   }
 
+  if (loading) {
+    return (
+      <div className="dash-shell">
+        <p style={{ color: "var(--muted)" }}>Loading...</p>
+      </div>
+    );
+  }
+
   return (
     <div className="dash-shell">
       <div className="dash-top">
@@ -114,7 +136,10 @@ export default function DashboardPage() {
           <Link href="/" className="btn btn-outline" style={{ padding: "8px 12px" }}>
             <ArrowLeft size={16} /> Home
           </Link>
-          <span className="dash-title">Rekap · Dashboard</span>
+          <div>
+            <div className="dash-title">Rekap · Dashboard</div>
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>{restaurantName}</div>
+          </div>
         </div>
         <div className="dash-actions">
           <Link href="/promotions" className="btn btn-outline">
@@ -124,92 +149,87 @@ export default function DashboardPage() {
             <MessageSquare size={16} /> Surveys
           </Link>
           <Link href="/cashier" className="btn btn-primary">
-            <Phone size={16} /> Cashier Capture
+            <Phone size={16} /> Cashier
           </Link>
+          <button className="btn btn-outline" onClick={handleLogout}>
+            <LogOut size={16} /> Logout
+          </button>
         </div>
       </div>
 
-      {loading ? (
-        <p style={{ color: "var(--muted)" }}>Loading...</p>
-      ) : (
-        <>
-          <div className="sentiment-bar">
-            <div>
-              <div style={{ fontSize: 12, color: "var(--muted)" }}>Average sentiment</div>
-              <div className="sentiment-score">
-                {stats.avgRating > 0 ? `${stats.avgRating.toFixed(1)} / 5` : "No ratings yet"}
-              </div>
-            </div>
-            <div style={{ textAlign: "right", fontSize: 13, color: "var(--muted)" }}>
-              {stats.responses} response{stats.responses === 1 ? "" : "s"}
-            </div>
+      <div className="sentiment-bar">
+        <div>
+          <div style={{ fontSize: 12, color: "var(--muted)" }}>Average sentiment</div>
+          <div className="sentiment-score">
+            {stats.avgRating > 0 ? `${stats.avgRating.toFixed(1)} / 5` : "No ratings yet"}
           </div>
+        </div>
+        <div style={{ textAlign: "right", fontSize: 13, color: "var(--muted)" }}>
+          {stats.responses} response{stats.responses === 1 ? "" : "s"}
+        </div>
+      </div>
 
-          <div className="stats-grid">
-            <div className="stat-card">
-              <div className="stat-label">Customers</div>
-              <div className="stat-value">{stats.totalClients}</div>
-              <div className="stat-sub">Captured base</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-label">Visits</div>
-              <div className="stat-value">{stats.totalVisits}</div>
-              <div className="stat-sub">Logged total</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-label">Returning</div>
-              <div className="stat-value">{stats.returning}</div>
-              <div className="stat-sub">2+ visits</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-label">Lapsed</div>
-              <div className="stat-value">{stats.lapsed}</div>
-              <div className="stat-sub">90+ days away</div>
-            </div>
+      <div className="stats-grid">
+        <div className="stat-card">
+          <div className="stat-label">Customers</div>
+          <div className="stat-value">{stats.totalClients}</div>
+          <div className="stat-sub">Captured base</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Visits</div>
+          <div className="stat-value">{stats.totalVisits}</div>
+          <div className="stat-sub">Logged total</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Returning</div>
+          <div className="stat-value">{stats.returning}</div>
+          <div className="stat-sub">2+ visits</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Lapsed</div>
+          <div className="stat-value">{stats.lapsed}</div>
+          <div className="stat-sub">90+ days away</div>
+        </div>
+      </div>
+
+      <div className="dash-card">
+        <div className="dash-card-header">
+          <span className="dash-card-title">
+            <Users size={18} style={{ verticalAlign: "middle", marginRight: 6, color: "var(--accent)" }} />
+            Customer Base
+          </span>
+          <span style={{ fontSize: 12, color: "var(--muted)" }}>{clients.length} total</span>
+        </div>
+
+        {clients.length === 0 ? (
+          <p style={{ fontSize: 14, color: "var(--muted)" }}>
+            No customers yet. Use the Cashier screen to add the first one.
+          </p>
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table className="client-table">
+              <thead>
+                <tr>
+                  <th>Phone</th>
+                  <th>Visits</th>
+                  <th>Last Visit</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {clients.map((c) => (
+                  <tr key={c.id}>
+                    <td style={{ fontWeight: 600 }}>{c.phone}</td>
+                    <td>{c.visit_count}</td>
+                    <td>{timeAgo(c.last_visit_at)}</td>
+                    <td>{statusTag(c)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-
-          <div className="dash-card">
-            <div className="dash-card-header">
-              <span className="dash-card-title">
-                <Users size={18} style={{ verticalAlign: "middle", marginRight: 6, color: "var(--accent)" }} />
-                Customer Base
-              </span>
-              <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                {clients.length} total
-              </span>
-            </div>
-
-            {clients.length === 0 ? (
-              <p style={{ fontSize: 14, color: "var(--muted)" }}>
-                No customers yet. Use the Cashier Capture screen to add the first one.
-              </p>
-            ) : (
-              <div style={{ overflowX: "auto" }}>
-                <table className="client-table">
-                  <thead>
-                    <tr>
-                      <th>Phone</th>
-                      <th>Visits</th>
-                      <th>Last Visit</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {clients.map((c) => (
-                      <tr key={c.id}>
-                        <td style={{ fontWeight: 600 }}>{c.phone}</td>
-                        <td>{c.visit_count}</td>
-                        <td>{timeAgo(c.last_visit_at)}</td>
-                        <td>{statusTag(c)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </>
-      )}
+        )}
+      </div>
     </div>
   );
 }
