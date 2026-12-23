@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
+import { normalizePhone } from "../../lib/phone";
 import { Phone, CheckCircle2, UserPlus, LogOut, User } from "lucide-react";
 
 type RecentClient = {
@@ -60,7 +61,7 @@ export default function CashierPage() {
     init();
   }, [router]);
 
-  function handleSignOut() {
+  function handleLogout() {
     localStorage.removeItem("rekap_cashier");
     router.push("/cashier-login");
   }
@@ -70,9 +71,12 @@ export default function CashierPage() {
     setMessage(null);
     if (!cashier) return;
 
-    const cleanPhone = phone.replace(/\s+/g, "");
-    if (!/^07\d{8}$/.test(cleanPhone)) {
-      setMessage({ type: "error", text: "Enter a valid Zimbabwe number (e.g. 0771234567)." });
+    const cleanPhone = normalizePhone(phone);
+    if (!cleanPhone) {
+      setMessage({
+        type: "error",
+        text: "Enter a valid phone number (e.g. 0771234567 or +447911123456).",
+      });
       return;
     }
     if (!consent) {
@@ -160,6 +164,14 @@ export default function CashierPage() {
     <div className="cashier-shell">
       <div className="cashier-top">
         <span className="cashier-title">Rekap · Cashier</span>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="btn btn-outline"
+          style={{ padding: "6px 12px", fontSize: 13 }}
+        >
+          <LogOut size={15} /> Logout
+        </button>
       </div>
 
       {cashier && (
@@ -170,7 +182,7 @@ export default function CashierPage() {
           </span>
           <button
             type="button"
-            onClick={handleSignOut}
+            onClick={handleLogout}
             className="btn btn-outline"
             style={{ padding: "4px 10px", fontSize: 12 }}
           >
@@ -194,8 +206,8 @@ export default function CashierPage() {
           <input
             id="phone"
             type="tel"
-            inputMode="numeric"
-            placeholder="0771234567"
+            inputMode="tel"
+            placeholder="0771234567 or +27..."
             className="text-input"
             style={{ paddingLeft: 40 }}
             value={phone}
