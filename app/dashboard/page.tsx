@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { Users, Phone, ArrowLeft, MessageSquare } from "lucide-react";
+import { Users, Phone, ArrowLeft, MessageSquare, Gift } from "lucide-react";
 
 type ClientRow = {
   id: string;
@@ -117,6 +117,9 @@ export default function DashboardPage() {
           <span className="dash-title">Rekap · Dashboard</span>
         </div>
         <div className="dash-actions">
+          <Link href="/promotions" className="btn btn-outline">
+            <Gift size={16} /> Promotions
+          </Link>
           <Link href="/surveys" className="btn btn-outline">
             <MessageSquare size={16} /> Surveys
           </Link>
