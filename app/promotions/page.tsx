@@ -35,16 +35,6 @@ function makeCode(prefix: string) {
   return `${prefix}-${out}`;
 }
 
-function defaultTemplate(tab: Tab, restaurantName: string, code: string) {
-  if (tab === "birthday") {
-    return `${restaurantName} wishes you a happy birthday! 🎂 Come in for a free drink on us. Promotion valid for 7 days. Show this code at the till: ${code}`;
-  }
-  if (tab === "winback") {
-    return `We miss you at ${restaurantName}! 💌 It's been a while since your last visit. Come back and enjoy a free drink on us. Valid for 7 days. Show this code: ${code}`;
-  }
-  return `Welcome to ${restaurantName}! 🆕 Thanks for your first visit. Enjoy a free drink on your next visit — valid for 14 days. Show this code: ${code}`;
-}
-
 export default function PromotionsPage() {
   const [tab, setTab] = useState<Tab>("birthday");
   const [clients, setClients] = useState<ClientRow[]>([]);
@@ -52,12 +42,15 @@ export default function PromotionsPage() {
   const [restaurantName, setRestaurantName] = useState("Our Restaurant");
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState<string | null>(null);
+  const [bulkWorking, setBulkWorking] = useState(false);
 
-  // Separate editable templates per tab
   const [templates, setTemplates] = useState<Record<Tab, string>>({
-    birthday: "🎂 Happy Birthday from {restaurant}! Come for a free drink on us. Promotion valid for 7 days. Show code: {code}",
-    winback: "💌 We miss you at {restaurant}! Come back for a free drink on us. Valid for 7 days. Show code: {code}",
-    welcome: "🆕 Welcome to {restaurant}! Thanks for visiting us. Enjoy a free drink on your next visit — valid for 14 days. Show code: {code}",
+    birthday:
+      "🎂 Happy Birthday from {restaurant}! Come for a free drink on us. Promotion valid for 7 days. Show code: {code}",
+    winback:
+      "💌 We miss you at {restaurant}! Come back for a free drink on us. Valid for 7 days. Show code: {code}",
+    welcome:
+      "🆕 Welcome to {restaurant}! Thanks for visiting us. Enjoy a free drink on your next visit — valid for 14 days. Show code: {code}",
   });
 
   async function getMerchant() {
@@ -174,6 +167,40 @@ export default function PromotionsPage() {
     setWorkingId(null);
   }
 
+  async function generateAll() {
+    const merchant = await getMerchant();
+    if (!merchant) return;
+
+    const pending = list.filter((c) => !latestRedemption(c.id, tab));
+    if (pending.length === 0) return;
+
+    setBulkWorking(true);
+
+    for (const client of pending) {
+      const code = makeCode(prefix);
+      const fullMessage = renderMessage(templates[tab], code);
+
+      await supabase.from("redemptions").insert({
+        merchant_id: merchant.id,
+        client_id: client.id,
+        promotion_type: tab,
+        code,
+        offer_text: fullMessage,
+      });
+
+      await supabase.from("messages").insert({
+        merchant_id: merchant.id,
+        client_id: client.id,
+        direction: "outbound",
+        body: fullMessage,
+        message_type: "marketing",
+      });
+    }
+
+    await loadData();
+    setBulkWorking(false);
+  }
+
   async function markRedeemed(redemption: Redemption) {
     await supabase
       .from("redemptions")
@@ -181,6 +208,8 @@ export default function PromotionsPage() {
       .eq("id", redemption.id);
     await loadData();
   }
+
+  const pendingCount = list.filter((c) => !latestRedemption(c.id, tab)).length;
 
   return (
     <div className="dash-shell">
@@ -230,6 +259,34 @@ export default function PromotionsPage() {
           🆕 Welcome ({welcomeClients.length})
         </button>
       </div>
+
+      {list.length > 0 && (
+        <div
+          className="dash-card"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            flexWrap: "wrap",
+          }}
+        >
+          <div style={{ fontSize: 14 }}>
+            <strong>{pendingCount}</strong> of {list.length} {label} customer
+            {list.length === 1 ? "" : "s"} waiting for a code
+          </div>
+          <button
+            className="btn btn-primary"
+            disabled={bulkWorking || pendingCount === 0}
+            onClick={generateAll}
+          >
+            <Gift size={16} />{" "}
+            {bulkWorking
+              ? "Generating..."
+              : `Generate all ${label} codes (${pendingCount})`}
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <p style={{ color: "var(--muted)" }}>Loading...</p>
