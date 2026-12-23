@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { ArrowLeft, MessageSquare, AlertTriangle } from "lucide-react";
@@ -29,39 +30,54 @@ const EMOJIS = [
 ];
 
 export default function SurveysPage() {
+  const router = useRouter();
+  const [merchantId, setMerchantId] = useState<string | null>(null);
   const [surveys, setSurveys] = useState<Survey[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [dobInput, setDobInput] = useState<Record<string, string>>({});
   const [dobMessage, setDobMessage] = useState<Record<string, string>>({});
 
-  async function getMerchantId() {
-    const { data } = await supabase.from("merchants").select("id").limit(1).single();
-    return data?.id;
-  }
-
-  async function loadSurveys() {
-    setLoading(true);
+  async function loadSurveys(mid: string) {
     const { data, error } = await supabase
       .from("surveys")
       .select(
         "id, client_id, status, rating, sent_at, created_at, clients(phone, dob_day, dob_month, dob_declined_until)"
       )
+      .eq("merchant_id", mid)
       .order("created_at", { ascending: false })
       .limit(30);
     if (!error && data) {
       setSurveys(data as unknown as Survey[]);
     }
-    setLoading(false);
   }
 
   useEffect(() => {
-    loadSurveys();
-  }, []);
+    async function init() {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) {
+        router.push("/login");
+        return;
+      }
+      const { data: merchant } = await supabase
+        .from("merchants")
+        .select("id")
+        .eq("user_id", session.session.user.id)
+        .maybeSingle();
+      if (!merchant) {
+        router.push("/onboarding");
+        return;
+      }
+      setMerchantId(merchant.id);
+      await loadSurveys(merchant.id);
+      setLoading(false);
+    }
+    init();
+  }, [router]);
 
   async function handleReply(survey: Survey, rating: number) {
+    if (!merchantId) return;
     setActiveId(survey.id);
-    const merchantId = await getMerchantId();
 
     await supabase
       .from("surveys")
@@ -72,45 +88,42 @@ export default function SurveysPage() {
       })
       .eq("id", survey.id);
 
-    if (merchantId) {
+    await supabase.from("messages").insert({
+      merchant_id: merchantId,
+      client_id: survey.client_id,
+      direction: "inbound",
+      body: `Emoji reply: ${rating}/5`,
+      message_type: "survey",
+    });
+
+    if (rating >= 4 && !survey.clients?.dob_day) {
       await supabase.from("messages").insert({
         merchant_id: merchantId,
         client_id: survey.client_id,
-        direction: "inbound",
-        body: `Emoji reply: ${rating}/5`,
+        direction: "outbound",
+        body: "Thanks! 🎉 Want a free birthday treat? Reply with your birthday as DD/MM (e.g. 14/03). Reply SKIP to skip.",
         message_type: "survey",
       });
-
-      if (rating >= 4 && !survey.clients?.dob_day) {
-        await supabase.from("messages").insert({
-          merchant_id: merchantId,
-          client_id: survey.client_id,
-          direction: "outbound",
-          body: "Thanks! 🎉 Want a free birthday treat? Reply with your birthday as DD/MM (e.g. 14/03). Reply SKIP to skip.",
-          message_type: "survey",
-        });
-      }
-
-      if (rating <= 2) {
-        await supabase.from("messages").insert({
-          merchant_id: merchantId,
-          client_id: survey.client_id,
-          direction: "outbound",
-          body: "Sorry to hear that. We want to make it right. Someone from the restaurant will reach out shortly.",
-          message_type: "survey",
-        });
-      }
     }
 
-    await loadSurveys();
+    if (rating <= 2) {
+      await supabase.from("messages").insert({
+        merchant_id: merchantId,
+        client_id: survey.client_id,
+        direction: "outbound",
+        body: "Sorry to hear that. We want to make it right. Someone from the restaurant will reach out shortly.",
+        message_type: "survey",
+      });
+    }
+
+    await loadSurveys(merchantId);
     setActiveId(null);
   }
 
   async function handleDobSubmit(survey: Survey) {
+    if (!merchantId) return;
     const raw = (dobInput[survey.id] || "").trim().toUpperCase();
     if (!raw) return;
-
-    const merchantId = await getMerchantId();
 
     if (raw === "SKIP" || raw === "NO" || raw === "LATER") {
       const until = new Date();
@@ -120,18 +133,17 @@ export default function SurveysPage() {
         .update({ dob_declined_until: until.toISOString() })
         .eq("id", survey.client_id);
 
-      if (merchantId) {
-        await supabase.from("messages").insert({
-          merchant_id: merchantId,
-          client_id: survey.client_id,
-          direction: "inbound",
-          body: "SKIP",
-          message_type: "survey",
-        });
-      }
+      await supabase.from("messages").insert({
+        merchant_id: merchantId,
+        client_id: survey.client_id,
+        direction: "inbound",
+        body: "SKIP",
+        message_type: "survey",
+      });
+
       setDobMessage((m) => ({ ...m, [survey.id]: "DOB skipped for 180 days." }));
       setDobInput((d) => ({ ...d, [survey.id]: "" }));
-      await loadSurveys();
+      await loadSurveys(merchantId);
       return;
     }
 
@@ -153,19 +165,25 @@ export default function SurveysPage() {
       .update({ dob_day: day, dob_month: month, dob_declined_until: null })
       .eq("id", survey.client_id);
 
-    if (merchantId) {
-      await supabase.from("messages").insert({
-        merchant_id: merchantId,
-        client_id: survey.client_id,
-        direction: "inbound",
-        body: `${day}/${month}`,
-        message_type: "survey",
-      });
-    }
+    await supabase.from("messages").insert({
+      merchant_id: merchantId,
+      client_id: survey.client_id,
+      direction: "inbound",
+      body: `${day}/${month}`,
+      message_type: "survey",
+    });
 
     setDobMessage((m) => ({ ...m, [survey.id]: `Birthday saved: ${day}/${month} 🎂` }));
     setDobInput((d) => ({ ...d, [survey.id]: "" }));
-    await loadSurveys();
+    await loadSurveys(merchantId);
+  }
+
+  if (loading) {
+    return (
+      <div className="dash-shell">
+        <p style={{ color: "var(--muted)" }}>Loading surveys...</p>
+      </div>
+    );
   }
 
   return (
@@ -182,9 +200,7 @@ export default function SurveysPage() {
         </span>
       </div>
 
-      {loading ? (
-        <p style={{ color: "var(--muted)" }}>Loading surveys...</p>
-      ) : surveys.length === 0 ? (
+      {surveys.length === 0 ? (
         <div className="dash-card">
           <p style={{ fontSize: 14, color: "var(--muted)" }}>
             No surveys yet. Go to{" "}
