@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { ArrowLeft, Phone, CheckCircle2, UserPlus } from "lucide-react";
+import { ArrowLeft, Phone, CheckCircle2, UserPlus, LogOut, User } from "lucide-react";
 
 type RecentClient = {
   id: string;
@@ -13,9 +13,15 @@ type RecentClient = {
   created_at: string;
 };
 
+type CashierSession = {
+  id: string;
+  name: string;
+  merchant_id: string;
+};
+
 export default function CashierPage() {
   const router = useRouter();
-  const [merchantId, setMerchantId] = useState<string | null>(null);
+  const [cashier, setCashier] = useState<CashierSession | null>(null);
   const [checking, setChecking] = useState(true);
   const [phone, setPhone] = useState("");
   const [consent, setConsent] = useState(true);
@@ -34,31 +40,36 @@ export default function CashierPage() {
   }
 
   useEffect(() => {
-    async function init() {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session.session) {
-        router.push("/login");
+    function init() {
+      const raw = localStorage.getItem("rekap_cashier");
+      if (!raw) {
+        router.push("/cashier-login");
         return;
       }
-      const { data: merchant } = await supabase
-        .from("merchants")
-        .select("id")
-        .eq("user_id", session.session.user.id)
-        .maybeSingle();
-      if (!merchant) {
-        router.push("/onboarding");
-        return;
+      try {
+        const parsed = JSON.parse(raw) as CashierSession;
+        if (!parsed.id || !parsed.merchant_id) {
+          router.push("/cashier-login");
+          return;
+        }
+        setCashier(parsed);
+        loadRecent(parsed.merchant_id).then(() => setChecking(false));
+      } catch {
+        router.push("/cashier-login");
       }
-      setMerchantId(merchant.id);
-      await loadRecent(merchant.id);
-      setChecking(false);
     }
     init();
   }, [router]);
 
+  function handleSignOut() {
+    localStorage.removeItem("rekap_cashier");
+    router.push("/cashier-login");
+  }
+
   async function handleCapture(e: React.FormEvent) {
     e.preventDefault();
     setMessage(null);
+    if (!cashier) return;
 
     const cleanPhone = phone.replace(/\s+/g, "");
     if (!/^07\d{8}$/.test(cleanPhone)) {
@@ -69,14 +80,13 @@ export default function CashierPage() {
       setMessage({ type: "error", text: "Customer consent is required to save." });
       return;
     }
-    if (!merchantId) return;
 
     setLoading(true);
     try {
       const { data: existing } = await supabase
         .from("clients")
         .select("id, visit_count")
-        .eq("merchant_id", merchantId)
+        .eq("merchant_id", cashier.merchant_id)
         .eq("phone", cleanPhone)
         .maybeSingle();
 
@@ -94,7 +104,7 @@ export default function CashierPage() {
         const { data: inserted, error: insertError } = await supabase
           .from("clients")
           .insert({
-            merchant_id: merchantId,
+            merchant_id: cashier.merchant_id,
             phone: cleanPhone,
             consent: true,
             visit_count: 1,
@@ -109,13 +119,17 @@ export default function CashierPage() {
 
       const { data: visitRow } = await supabase
         .from("visits")
-        .insert({ merchant_id: merchantId, client_id: clientId })
+        .insert({
+          merchant_id: cashier.merchant_id,
+          client_id: clientId,
+          cashier_id: cashier.id,
+        })
         .select("id")
         .single();
 
       if (visitRow) {
         await supabase.from("surveys").insert({
-          merchant_id: merchantId,
+          merchant_id: cashier.merchant_id,
           client_id: clientId,
           visit_id: visitRow.id,
           status: "pending",
@@ -127,7 +141,7 @@ export default function CashierPage() {
         text: existing ? "Welcome back! Visit logged." : "New client captured. Survey queued.",
       });
       setPhone("");
-      await loadRecent(merchantId);
+      await loadRecent(cashier.merchant_id);
     } catch (err: any) {
       setMessage({ type: "error", text: err?.message || "Something went wrong." });
     } finally {
@@ -152,6 +166,23 @@ export default function CashierPage() {
         <span className="cashier-title">Rekap · Cashier</span>
         <span style={{ width: 40 }} />
       </div>
+
+      {cashier && (
+        <div className="cashier-session-bar">
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <User size={15} color="var(--accent)" />
+            Signed in as <strong>{cashier.name}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="btn btn-outline"
+            style={{ padding: "4px 10px", fontSize: 12 }}
+          >
+            <LogOut size={13} /> Switch
+          </button>
+        </div>
+      )}
 
       {message && (
         <div className={`alert ${message.type === "success" ? "alert-success" : "alert-error"}`}>
