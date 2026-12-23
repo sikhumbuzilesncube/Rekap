@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { ArrowLeft, Gift, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Gift, CheckCircle2, Megaphone, Send } from "lucide-react";
 
 type ClientRow = {
   id: string;
@@ -24,7 +24,8 @@ type Redemption = {
   offer_text: string | null;
 };
 
-type Tab = "birthday" | "winback" | "welcome";
+type Tab = "birthday" | "winback" | "welcome" | "general";
+type Audience = "all" | "returning" | "new" | "lapsed";
 
 function makeCode(prefix: string) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -35,6 +36,15 @@ function makeCode(prefix: string) {
   return `${prefix}-${out}`;
 }
 
+const CAMPAIGN_IDEAS = [
+  { title: "🎄 Christmas Special", text: "🎄 Merry Christmas from {restaurant}! Celebrate with us this festive season — enjoy {offer}. Valid until 26 Dec. Show code: {code}" },
+  { title: "🔥 Weekend Special", text: "🔥 Weekend Special at {restaurant}! This Saturday & Sunday only — enjoy {offer}. Show code: {code}" },
+  { title: "🗓️ Month End Special", text: "🗓️ Month End Special at {restaurant}! Treat yourself before month end — enjoy {offer}. Valid this week only. Show code: {code}" },
+  { title: "🍟 Fresh Chips Special", text: "🍟 Fresh Chips Special at {restaurant}! Hot, crispy chips this week only — enjoy {offer}. Show code: {code}" },
+  { title: "🍔 Buy 1 Get 1", text: "🍔 Buy 1 Get 1 at {restaurant}! Available today and tomorrow — enjoy {offer}. Show code: {code}" },
+  { title: "🎓 Students Special", text: "🎓 Students Special at {restaurant}! Show your student card to enjoy {offer}. Valid until Friday. Show code: {code}" },
+];
+
 export default function PromotionsPage() {
   const [tab, setTab] = useState<Tab>("birthday");
   const [clients, setClients] = useState<ClientRow[]>([]);
@@ -44,7 +54,8 @@ export default function PromotionsPage() {
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [bulkWorking, setBulkWorking] = useState(false);
 
-  const [templates, setTemplates] = useState<Record<Tab, string>>({
+  // Templates for lifecycle tabs
+  const [templates, setTemplates] = useState<Record<"birthday" | "winback" | "welcome", string>>({
     birthday:
       "🎂 Happy Birthday from {restaurant}! Come for a free drink on us. Promotion valid for 7 days. Show code: {code}",
     winback:
@@ -52,6 +63,16 @@ export default function PromotionsPage() {
     welcome:
       "🆕 Welcome to {restaurant}! Thanks for visiting us. Enjoy a free drink on your next visit — valid for 14 days. Show code: {code}",
   });
+
+  // General campaign state
+  const [campaignTitle, setCampaignTitle] = useState("🎄 Christmas Special");
+  const [campaignOffer, setCampaignOffer] = useState("a free drink on your next visit");
+  const [campaignTemplate, setCampaignTemplate] = useState(
+    "🎄 Merry Christmas from {restaurant}! Celebrate with us this festive season — enjoy {offer}. Valid until 26 Dec. Show code: {code}"
+  );
+  const [campaignAudience, setCampaignAudience] = useState<Audience>("all");
+  const [campaignSending, setCampaignSending] = useState(false);
+  const [campaignDone, setCampaignDone] = useState<string | null>(null);
 
   async function getMerchant() {
     const { data } = await supabase
@@ -113,16 +134,27 @@ export default function PromotionsPage() {
       ? birthdayClients
       : tab === "winback"
       ? winbackClients
-      : welcomeClients;
+      : tab === "welcome"
+      ? welcomeClients
+      : [];
 
   const prefix =
-    tab === "birthday" ? "BDAY" : tab === "winback" ? "BACK" : "WELC";
+    tab === "birthday"
+      ? "BDAY"
+      : tab === "winback"
+      ? "BACK"
+      : tab === "welcome"
+      ? "WELC"
+      : "PROMO";
+
   const label =
     tab === "birthday"
       ? "Birthday"
       : tab === "winback"
       ? "Win-back"
-      : "Welcome";
+      : tab === "welcome"
+      ? "Welcome"
+      : "Promotion";
 
   function latestRedemption(clientId: string, type: string) {
     return redemptions.find(
@@ -130,13 +162,18 @@ export default function PromotionsPage() {
     );
   }
 
-  function renderMessage(raw: string, code: string) {
-    return raw
+  function renderMessage(raw: string, code: string, offerText?: string) {
+    let msg = raw
       .replaceAll("{restaurant}", restaurantName)
       .replaceAll("{code}", code);
+    if (offerText !== undefined) {
+      msg = msg.replaceAll("{offer}", offerText);
+    }
+    return msg;
   }
 
   async function sendPromo(client: ClientRow) {
+    if (tab === "general") return;
     setWorkingId(client.id);
     const merchant = await getMerchant();
     if (!merchant) {
@@ -209,7 +246,64 @@ export default function PromotionsPage() {
     await loadData();
   }
 
+  // ---- General Campaign Sending ----
+  function getAudienceClients(): ClientRow[] {
+    if (campaignAudience === "all") return clients;
+    if (campaignAudience === "returning")
+      return clients.filter((c) => c.visit_count > 1);
+    if (campaignAudience === "new")
+      return clients.filter((c) => c.visit_count === 1);
+    if (campaignAudience === "lapsed") return winbackClients;
+    return clients;
+  }
+
+  async function sendGeneralCampaign() {
+    const merchant = await getMerchant();
+    if (!merchant) return;
+
+    const audience = getAudienceClients();
+    if (audience.length === 0) return;
+
+    setCampaignSending(true);
+    setCampaignDone(null);
+
+    const promoType = `general_${Date.now()}`;
+
+    for (const client of audience) {
+      const code = makeCode("PROMO");
+      const fullMessage = renderMessage(campaignTemplate, code, campaignOffer);
+
+      await supabase.from("redemptions").insert({
+        merchant_id: merchant.id,
+        client_id: client.id,
+        promotion_type: promoType,
+        code,
+        offer_text: fullMessage,
+      });
+
+      await supabase.from("messages").insert({
+        merchant_id: merchant.id,
+        client_id: client.id,
+        direction: "outbound",
+        body: fullMessage,
+        message_type: "marketing",
+      });
+    }
+
+    setCampaignDone(
+      `Sent "${campaignTitle}" to ${audience.length} customer${audience.length === 1 ? "" : "s"}.`
+    );
+    setCampaignSending(false);
+    await loadData();
+  }
+
   const pendingCount = list.filter((c) => !latestRedemption(c.id, tab)).length;
+  const audienceCount = getAudienceClients().length;
+  const previewGeneral = renderMessage(
+    campaignTemplate,
+    "PROMO-XXXX",
+    campaignOffer
+  );
 
   return (
     <div className="dash-shell">
@@ -220,23 +314,6 @@ export default function PromotionsPage() {
           </Link>
           <span className="dash-title">Rekap · Promotions</span>
         </div>
-      </div>
-
-      <div className="dash-card">
-        <div className="field-label">
-          {label} message template (use {"{restaurant}"} and {"{code}"})
-        </div>
-        <textarea
-          className="offer-input"
-          style={{ minHeight: 96, resize: "vertical" }}
-          value={templates[tab]}
-          onChange={(e) =>
-            setTemplates((t) => ({ ...t, [tab]: e.target.value }))
-          }
-        />
-        <p style={{ fontSize: 12, color: "var(--muted)" }}>
-          Restaurant: <strong>{restaurantName}</strong> · Each customer gets a unique code.
-        </p>
       </div>
 
       <div className="promo-tabs">
@@ -258,137 +335,265 @@ export default function PromotionsPage() {
         >
           🆕 Welcome ({welcomeClients.length})
         </button>
+        <button
+          className={`promo-tab ${tab === "general" ? "active" : ""}`}
+          onClick={() => setTab("general")}
+        >
+          📢 General Promo
+        </button>
       </div>
 
-      {list.length > 0 && (
-        <div
-          className="dash-card"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={{ fontSize: 14 }}>
-            <strong>{pendingCount}</strong> of {list.length} {label} customer
-            {list.length === 1 ? "" : "s"} waiting for a code
+      {tab !== "general" ? (
+        <>
+          <div className="dash-card">
+            <div className="field-label">
+              {label} message template (use {"{restaurant}"} and {"{code}"})
+            </div>
+            <textarea
+              className="offer-input"
+              style={{ minHeight: 96, resize: "vertical" }}
+              value={templates[tab]}
+              onChange={(e) =>
+                setTemplates((t) => ({ ...t, [tab]: e.target.value }))
+              }
+            />
+            <p style={{ fontSize: 12, color: "var(--muted)" }}>
+              Restaurant: <strong>{restaurantName}</strong> · Each customer gets a unique code.
+            </p>
           </div>
-          <button
-            className="btn btn-primary"
-            disabled={bulkWorking || pendingCount === 0}
-            onClick={generateAll}
-          >
-            <Gift size={16} />{" "}
-            {bulkWorking
-              ? "Generating..."
-              : `Generate all ${label} codes (${pendingCount})`}
-          </button>
-        </div>
-      )}
 
-      {loading ? (
-        <p style={{ color: "var(--muted)" }}>Loading...</p>
-      ) : list.length === 0 ? (
-        <div className="dash-card">
-          <p style={{ fontSize: 14, color: "var(--muted)" }}>
-            No customers in this group right now.
-          </p>
-        </div>
-      ) : (
-        list.map((c) => {
-          const red = latestRedemption(c.id, tab);
-          const previewCode = red?.code || makeCode(prefix);
-          const previewMessage = renderMessage(templates[tab], previewCode);
-
-          return (
-            <div key={c.id} className="promo-card">
-              <div className="promo-header">
-                <span className="promo-phone">{c.phone}</span>
-                {tab === "birthday" && c.dob_day && (
-                  <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                    🎂 {c.dob_day}/{c.dob_month}
-                  </span>
-                )}
-                {tab === "winback" && c.last_visit_at && (
-                  <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                    Last visit {new Date(c.last_visit_at).toLocaleDateString()}
-                  </span>
-                )}
-                {tab === "welcome" && (
-                  <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                    New client
-                  </span>
-                )}
+          {list.length > 0 && (
+            <div
+              className="dash-card"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ fontSize: 14 }}>
+                <strong>{pendingCount}</strong> of {list.length} {label} customer
+                {list.length === 1 ? "" : "s"} waiting for a code
               </div>
+              <button
+                className="btn btn-primary"
+                disabled={bulkWorking || pendingCount === 0}
+                onClick={generateAll}
+              >
+                <Gift size={16} />{" "}
+                {bulkWorking
+                  ? "Generating..."
+                  : `Generate all ${label} codes (${pendingCount})`}
+              </button>
+            </div>
+          )}
 
-              {red ? (
-                <>
-                  <div
-                    style={{
-                      background: "var(--bg-subtle)",
-                      border: "1px solid var(--line)",
-                      borderRadius: 10,
-                      padding: 12,
-                      marginTop: 8,
-                      fontSize: 13,
-                    }}
-                  >
-                    <div style={{ marginBottom: 8 }}>
-                      <span className="code-pill">{red.code}</span>
-                    </div>
-                    <p>{red.offer_text}</p>
-                  </div>
-                  <div className="promo-actions">
-                    {red.redeemed_at ? (
-                      <span
-                        className="rating-badge rating-good"
-                        style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
-                      >
-                        <CheckCircle2 size={13} /> Redeemed
+          {loading ? (
+            <p style={{ color: "var(--muted)" }}>Loading...</p>
+          ) : list.length === 0 ? (
+            <div className="dash-card">
+              <p style={{ fontSize: 14, color: "var(--muted)" }}>
+                No customers in this group right now.
+              </p>
+            </div>
+          ) : (
+            list.map((c) => {
+              const red = latestRedemption(c.id, tab);
+              const previewCode = red?.code || makeCode(prefix);
+              const previewMessage = renderMessage(templates[tab], previewCode);
+
+              return (
+                <div key={c.id} className="promo-card">
+                  <div className="promo-header">
+                    <span className="promo-phone">{c.phone}</span>
+                    {tab === "birthday" && c.dob_day && (
+                      <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                        🎂 {c.dob_day}/{c.dob_month}
                       </span>
-                    ) : (
-                      <button
-                        className="btn btn-primary"
-                        onClick={() => markRedeemed(red)}
-                      >
-                        Mark redeemed
-                      </button>
+                    )}
+                    {tab === "winback" && c.last_visit_at && (
+                      <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                        Last visit {new Date(c.last_visit_at).toLocaleDateString()}
+                      </span>
+                    )}
+                    {tab === "welcome" && (
+                      <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                        New client
+                      </span>
                     )}
                   </div>
-                </>
-              ) : (
-                <>
-                  <div
-                    style={{
-                      background: "var(--bg-subtle)",
-                      border: "1px dashed var(--line)",
-                      borderRadius: 10,
-                      padding: 12,
-                      marginTop: 8,
-                      fontSize: 13,
-                      color: "var(--muted)",
-                    }}
-                  >
-                    <div style={{ fontSize: 11, marginBottom: 4 }}>Message preview:</div>
-                    {previewMessage}
-                  </div>
-                  <div className="promo-actions">
-                    <button
-                      className="btn btn-primary"
-                      disabled={workingId === c.id}
-                      onClick={() => sendPromo(c)}
-                    >
-                      <Gift size={15} />{" "}
-                      {workingId === c.id ? "Generating..." : `Send ${label} offer`}
-                    </button>
-                  </div>
-                </>
-              )}
+
+                  {red ? (
+                    <>
+                      <div
+                        style={{
+                          background: "var(--bg-subtle)",
+                          border: "1px solid var(--line)",
+                          borderRadius: 10,
+                          padding: 12,
+                          marginTop: 8,
+                          fontSize: 13,
+                        }}
+                      >
+                        <div style={{ marginBottom: 8 }}>
+                          <span className="code-pill">{red.code}</span>
+                        </div>
+                        <p>{red.offer_text}</p>
+                      </div>
+                      <div className="promo-actions">
+                        {red.redeemed_at ? (
+                          <span
+                            className="rating-badge rating-good"
+                            style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+                          >
+                            <CheckCircle2 size={13} /> Redeemed
+                          </span>
+                        ) : (
+                          <button
+                            className="btn btn-primary"
+                            onClick={() => markRedeemed(red)}
+                          >
+                            Mark redeemed
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          background: "var(--bg-subtle)",
+                          border: "1px dashed var(--line)",
+                          borderRadius: 10,
+                          padding: 12,
+                          marginTop: 8,
+                          fontSize: 13,
+                          color: "var(--muted)",
+                        }}
+                      >
+                        <div style={{ fontSize: 11, marginBottom: 4 }}>Message preview:</div>
+                        {previewMessage}
+                      </div>
+                      <div className="promo-actions">
+                        <button
+                          className="btn btn-primary"
+                          disabled={workingId === c.id}
+                          onClick={() => sendPromo(c)}
+                        >
+                          <Gift size={15} />{" "}
+                          {workingId === c.id ? "Generating..." : `Send ${label} offer`}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </>
+      ) : (
+        /* GENERAL CAMPAIGN TAB */
+        <div className="campaign-box">
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600, marginBottom: 14 }}>
+            <Megaphone size={18} color="var(--accent)" /> Create a general promotion
+          </div>
+
+          <div className="field-label">Quick templates</div>
+          <div className="promo-tabs" style={{ marginBottom: 16 }}>
+            {CAMPAIGN_IDEAS.map((idea) => (
+              <button
+                key={idea.title}
+                type="button"
+                className="promo-tab"
+                onClick={() => {
+                  setCampaignTitle(idea.title);
+                  setCampaignTemplate(idea.text);
+                }}
+              >
+                {idea.title}
+              </button>
+            ))}
+          </div>
+
+          <div className="campaign-grid">
+            <div>
+              <label className="field-label">Campaign name (internal)</label>
+              <input
+                className="offer-input"
+                value={campaignTitle}
+                onChange={(e) => setCampaignTitle(e.target.value)}
+              />
             </div>
-          );
-        })
+            <div>
+              <label className="field-label">Offer (replaces {"{offer}"})</label>
+              <input
+                className="offer-input"
+                value={campaignOffer}
+                onChange={(e) => setCampaignOffer(e.target.value)}
+                placeholder="e.g. 20% off your next meal"
+              />
+            </div>
+          </div>
+
+          <label className="field-label">Message template</label>
+          <textarea
+            className="offer-input"
+            style={{ minHeight: 96, resize: "vertical" }}
+            value={campaignTemplate}
+            onChange={(e) => setCampaignTemplate(e.target.value)}
+          />
+
+          <div className="field-label">Send to which customers?</div>
+          <div className="promo-tabs" style={{ marginTop: 4 }}>
+            {(
+              [
+                { id: "all", label: `All (${clients.length})` },
+                { id: "returning", label: `Returning (${clients.filter((c) => c.visit_count > 1).length})` },
+                { id: "new", label: `New (${welcomeClients.length})` },
+                { id: "lapsed", label: `Lapsed (${winbackClients.length})` },
+              ] as { id: Audience; label: string }[]
+            ).map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className={`promo-tab ${campaignAudience === a.id ? "active" : ""}`}
+                onClick={() => setCampaignAudience(a.id)}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="field-label" style={{ marginTop: 14 }}>
+            Preview (first customer message)
+          </div>
+          <div className="campaign-preview">{previewGeneral}</div>
+
+          {campaignDone && (
+            <div className="alert alert-success" style={{ marginTop: 12 }}>
+              {campaignDone}
+            </div>
+          )}
+
+          <div className="promo-actions" style={{ marginTop: 14 }}>
+            <button
+              className="btn btn-primary"
+              disabled={campaignSending || audienceCount === 0}
+              onClick={sendGeneralCampaign}
+            >
+              <Send size={15} />{" "}
+              {campaignSending
+                ? "Sending..."
+                : `Send to ${audienceCount} customer${audienceCount === 1 ? "" : "s"}`}
+            </button>
+          </div>
+
+          <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 10 }}>
+            Each customer receives a unique PROMO-XXXX code. Their message is saved in the database and will be sent via WhatsApp/SMS once connected.
+          </p>
+        </div>
       )}
     </div>
   );
