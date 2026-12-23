@@ -4,6 +4,12 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
+function makeRestaurantCode(name: string) {
+  const prefix = (name.replace(/[^a-zA-Z]/g, "").slice(0, 4) || "RST").toUpperCase();
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `${prefix}-${num}`;
+}
+
 export default function OnboardingPage() {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -12,6 +18,7 @@ export default function OnboardingPage() {
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [createdCode, setCreatedCode] = useState<string | null>(null);
 
   useEffect(() => {
     async function check() {
@@ -45,6 +52,8 @@ export default function OnboardingPage() {
       return;
     }
 
+    const code = makeRestaurantCode(name);
+
     const { error: insertError } = await supabase.from("merchants").insert({
       user_id: session.session.user.id,
       name: name.trim(),
@@ -52,6 +61,7 @@ export default function OnboardingPage() {
       address: address.trim(),
       plan: "starter",
       credits_remaining: 300,
+      code,
     });
 
     if (insertError) {
@@ -60,13 +70,49 @@ export default function OnboardingPage() {
       return;
     }
 
-    router.push("/dashboard");
+    setCreatedCode(code);
+    setLoading(false);
   }
 
   if (checking) {
     return (
       <div className="auth-shell">
         <p style={{ color: "var(--muted)", textAlign: "center" }}>Checking account...</p>
+      </div>
+    );
+  }
+
+  if (createdCode) {
+    return (
+      <div className="auth-shell">
+        <div className="auth-card">
+          <h1 className="auth-title">Restaurant created 🎉</h1>
+          <p className="auth-sub">
+            Share this <strong>Restaurant Code</strong> with your cashiers. They will enter it
+            together with their 4-digit PIN at the till.
+          </p>
+          <div
+            style={{
+              textAlign: "center",
+              fontSize: 28,
+              fontWeight: 700,
+              letterSpacing: 2,
+              background: "var(--bg-subtle)",
+              border: "1px dashed var(--line)",
+              borderRadius: 12,
+              padding: "16px 12px",
+              margin: "12px 0 20px",
+            }}
+          >
+            {createdCode}
+          </div>
+          <button
+            className="btn btn-primary btn-block"
+            onClick={() => router.push("/dashboard")}
+          >
+            Go to Dashboard
+          </button>
+        </div>
       </div>
     );
   }
@@ -114,7 +160,7 @@ export default function OnboardingPage() {
             />
           </div>
           <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
-            {loading ? "Creating..." : "Create restaurant & go to dashboard"}
+            {loading ? "Creating..." : "Create restaurant"}
           </button>
         </form>
       </div>
