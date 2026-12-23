@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { ArrowLeft, Gift, Cake, Clock, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Gift, CheckCircle2 } from "lucide-react";
 
 type ClientRow = {
   id: string;
@@ -35,37 +35,60 @@ function makeCode(prefix: string) {
   return `${prefix}-${out}`;
 }
 
+function defaultTemplate(tab: Tab, restaurantName: string, code: string) {
+  if (tab === "birthday") {
+    return `${restaurantName} wishes you a happy birthday! 🎂 Come in for a free drink on us. Promotion valid for 7 days. Show this code at the till: ${code}`;
+  }
+  if (tab === "winback") {
+    return `We miss you at ${restaurantName}! 💌 It's been a while since your last visit. Come back and enjoy a free drink on us. Valid for 7 days. Show this code: ${code}`;
+  }
+  return `Welcome to ${restaurantName}! 🆕 Thanks for your first visit. Enjoy a free drink on your next visit — valid for 14 days. Show this code: ${code}`;
+}
+
 export default function PromotionsPage() {
   const [tab, setTab] = useState<Tab>("birthday");
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [redemptions, setRedemptions] = useState<Redemption[]>([]);
+  const [restaurantName, setRestaurantName] = useState("Our Restaurant");
   const [loading, setLoading] = useState(true);
-  const [offer, setOffer] = useState("Free drink on your next visit");
   const [workingId, setWorkingId] = useState<string | null>(null);
 
-  async function getMerchantId() {
-    const { data } = await supabase.from("merchants").select("id").limit(1).single();
-    return data?.id;
+  // Separate editable templates per tab
+  const [templates, setTemplates] = useState<Record<Tab, string>>({
+    birthday: "🎂 Happy Birthday from {restaurant}! Come for a free drink on us. Promotion valid for 7 days. Show code: {code}",
+    winback: "💌 We miss you at {restaurant}! Come back for a free drink on us. Valid for 7 days. Show code: {code}",
+    welcome: "🆕 Welcome to {restaurant}! Thanks for visiting us. Enjoy a free drink on your next visit — valid for 14 days. Show code: {code}",
+  });
+
+  async function getMerchant() {
+    const { data } = await supabase
+      .from("merchants")
+      .select("id, name")
+      .limit(1)
+      .single();
+    return data as { id: string; name: string } | null;
   }
 
   async function loadData() {
     setLoading(true);
-    const merchantId = await getMerchantId();
-    if (!merchantId) {
+    const merchant = await getMerchant();
+    if (!merchant) {
       setLoading(false);
       return;
     }
 
+    setRestaurantName(merchant.name || "Our Restaurant");
+
     const { data: clientData } = await supabase
       .from("clients")
       .select("id, phone, visit_count, last_visit_at, dob_day, dob_month")
-      .eq("merchant_id", merchantId);
+      .eq("merchant_id", merchant.id);
     setClients((clientData || []) as ClientRow[]);
 
     const { data: redemptionData } = await supabase
       .from("redemptions")
       .select("*")
-      .eq("merchant_id", merchantId)
+      .eq("merchant_id", merchant.id)
       .order("sent_at", { ascending: false });
     setRedemptions((redemptionData || []) as Redemption[]);
 
@@ -76,7 +99,6 @@ export default function PromotionsPage() {
     loadData();
   }, []);
 
-  // ---- Filters ----
   const thisMonth = new Date().getMonth() + 1;
 
   const birthdayClients = clients.filter(
@@ -115,30 +137,36 @@ export default function PromotionsPage() {
     );
   }
 
+  function renderMessage(raw: string, code: string) {
+    return raw
+      .replaceAll("{restaurant}", restaurantName)
+      .replaceAll("{code}", code);
+  }
+
   async function sendPromo(client: ClientRow) {
     setWorkingId(client.id);
-    const merchantId = await getMerchantId();
-    if (!merchantId) {
+    const merchant = await getMerchant();
+    if (!merchant) {
       setWorkingId(null);
       return;
     }
 
     const code = makeCode(prefix);
-    const offerText = offer.trim() || "Special offer";
+    const fullMessage = renderMessage(templates[tab], code);
 
     await supabase.from("redemptions").insert({
-      merchant_id: merchantId,
+      merchant_id: merchant.id,
       client_id: client.id,
       promotion_type: tab,
       code,
-      offer_text: offerText,
+      offer_text: fullMessage,
     });
 
     await supabase.from("messages").insert({
-      merchant_id: merchantId,
+      merchant_id: merchant.id,
       client_id: client.id,
       direction: "outbound",
-      body: `${label} offer: ${offerText} — show code ${code}`,
+      body: fullMessage,
       message_type: "marketing",
     });
 
@@ -166,15 +194,19 @@ export default function PromotionsPage() {
       </div>
 
       <div className="dash-card">
-        <div className="field-label">Offer text to send</div>
-        <input
+        <div className="field-label">
+          {label} message template (use {"{restaurant}"} and {"{code}"})
+        </div>
+        <textarea
           className="offer-input"
-          value={offer}
-          onChange={(e) => setOffer(e.target.value)}
-          placeholder="e.g. Free drink on your next visit"
+          style={{ minHeight: 96, resize: "vertical" }}
+          value={templates[tab]}
+          onChange={(e) =>
+            setTemplates((t) => ({ ...t, [tab]: e.target.value }))
+          }
         />
         <p style={{ fontSize: 12, color: "var(--muted)" }}>
-          Each customer gets a unique code you can verify at the till.
+          Restaurant: <strong>{restaurantName}</strong> · Each customer gets a unique code.
         </p>
       </div>
 
@@ -210,6 +242,9 @@ export default function PromotionsPage() {
       ) : (
         list.map((c) => {
           const red = latestRedemption(c.id, tab);
+          const previewCode = red?.code || makeCode(prefix);
+          const previewMessage = renderMessage(templates[tab], previewCode);
+
           return (
             <div key={c.id} className="promo-card">
               <div className="promo-header">
@@ -233,11 +268,20 @@ export default function PromotionsPage() {
 
               {red ? (
                 <>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span className="code-pill">{red.code}</span>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                      {red.offer_text}
-                    </span>
+                  <div
+                    style={{
+                      background: "var(--bg-subtle)",
+                      border: "1px solid var(--line)",
+                      borderRadius: 10,
+                      padding: 12,
+                      marginTop: 8,
+                      fontSize: 13,
+                    }}
+                  >
+                    <div style={{ marginBottom: 8 }}>
+                      <span className="code-pill">{red.code}</span>
+                    </div>
+                    <p>{red.offer_text}</p>
                   </div>
                   <div className="promo-actions">
                     {red.redeemed_at ? (
@@ -258,16 +302,32 @@ export default function PromotionsPage() {
                   </div>
                 </>
               ) : (
-                <div className="promo-actions">
-                  <button
-                    className="btn btn-primary"
-                    disabled={workingId === c.id}
-                    onClick={() => sendPromo(c)}
+                <>
+                  <div
+                    style={{
+                      background: "var(--bg-subtle)",
+                      border: "1px dashed var(--line)",
+                      borderRadius: 10,
+                      padding: 12,
+                      marginTop: 8,
+                      fontSize: 13,
+                      color: "var(--muted)",
+                    }}
                   >
-                    <Gift size={15} />{" "}
-                    {workingId === c.id ? "Generating..." : `Generate ${label} code`}
-                  </button>
-                </div>
+                    <div style={{ fontSize: 11, marginBottom: 4 }}>Message preview:</div>
+                    {previewMessage}
+                  </div>
+                  <div className="promo-actions">
+                    <button
+                      className="btn btn-primary"
+                      disabled={workingId === c.id}
+                      onClick={() => sendPromo(c)}
+                    >
+                      <Gift size={15} />{" "}
+                      {workingId === c.id ? "Generating..." : `Send ${label} offer`}
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           );
