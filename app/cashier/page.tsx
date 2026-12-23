@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { ArrowLeft, Phone, CheckCircle2, UserPlus } from "lucide-react";
-import Link from "next/link";
 
 type RecentClient = {
   id: string;
@@ -13,32 +14,47 @@ type RecentClient = {
 };
 
 export default function CashierPage() {
+  const router = useRouter();
+  const [merchantId, setMerchantId] = useState<string | null>(null);
+  const [checking, setChecking] = useState(true);
   const [phone, setPhone] = useState("");
   const [consent, setConsent] = useState(true);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [recent, setRecent] = useState<RecentClient[]>([]);
 
-  async function getMerchantId() {
-    const { data } = await supabase.from("merchants").select("id").limit(1).single();
-    return data?.id;
-  }
-
-  async function loadRecent() {
-    const merchantId = await getMerchantId();
-    if (!merchantId) return;
+  async function loadRecent(mid: string) {
     const { data } = await supabase
       .from("clients")
       .select("id, phone, visit_count, created_at")
-      .eq("merchant_id", merchantId)
+      .eq("merchant_id", mid)
       .order("created_at", { ascending: false })
       .limit(5);
     if (data) setRecent(data);
   }
 
   useEffect(() => {
-    loadRecent();
-  }, []);
+    async function init() {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) {
+        router.push("/login");
+        return;
+      }
+      const { data: merchant } = await supabase
+        .from("merchants")
+        .select("id")
+        .eq("user_id", session.session.user.id)
+        .maybeSingle();
+      if (!merchant) {
+        router.push("/onboarding");
+        return;
+      }
+      setMerchantId(merchant.id);
+      await loadRecent(merchant.id);
+      setChecking(false);
+    }
+    init();
+  }, [router]);
 
   async function handleCapture(e: React.FormEvent) {
     e.preventDefault();
@@ -53,16 +69,10 @@ export default function CashierPage() {
       setMessage({ type: "error", text: "Customer consent is required to save." });
       return;
     }
+    if (!merchantId) return;
 
     setLoading(true);
     try {
-      const merchantId = await getMerchantId();
-      if (!merchantId) {
-        setMessage({ type: "error", text: "No restaurant found. Please create a merchant first." });
-        setLoading(false);
-        return;
-      }
-
       const { data: existing } = await supabase
         .from("clients")
         .select("id, visit_count")
@@ -97,17 +107,12 @@ export default function CashierPage() {
         clientId = inserted.id;
       }
 
-      // Log the visit and get its ID
       const { data: visitRow } = await supabase
         .from("visits")
-        .insert({
-          merchant_id: merchantId,
-          client_id: clientId,
-        })
+        .insert({ merchant_id: merchantId, client_id: clientId })
         .select("id")
         .single();
 
-      // Queue the survey row automatically
       if (visitRow) {
         await supabase.from("surveys").insert({
           merchant_id: merchantId,
@@ -122,7 +127,7 @@ export default function CashierPage() {
         text: existing ? "Welcome back! Visit logged." : "New client captured. Survey queued.",
       });
       setPhone("");
-      loadRecent();
+      await loadRecent(merchantId);
     } catch (err: any) {
       setMessage({ type: "error", text: err?.message || "Something went wrong." });
     } finally {
@@ -130,11 +135,19 @@ export default function CashierPage() {
     }
   }
 
+  if (checking) {
+    return (
+      <div className="cashier-shell">
+        <p style={{ color: "var(--muted)" }}>Loading...</p>
+      </div>
+    );
+  }
+
   return (
     <div className="cashier-shell">
       <div className="cashier-top">
-        <Link href="/" className="btn btn-outline" style={{ padding: "8px 12px" }}>
-          <ArrowLeft size={16} /> Home
+        <Link href="/dashboard" className="btn btn-outline" style={{ padding: "8px 12px" }}>
+          <ArrowLeft size={16} /> Dashboard
         </Link>
         <span className="cashier-title">Rekap · Cashier</span>
         <span style={{ width: 40 }} />
@@ -151,10 +164,7 @@ export default function CashierPage() {
           Customer phone number
         </label>
         <div style={{ position: "relative" }}>
-          <Phone
-            size={18}
-            style={{ position: "absolute", left: 12, top: 13, color: "var(--muted)" }}
-          />
+          <Phone size={18} style={{ position: "absolute", left: 12, top: 13, color: "var(--muted)" }} />
           <input
             id="phone"
             type="tel"
