@@ -24,10 +24,8 @@ export default function CashierPage() {
   const [cashier, setCashier] = useState<CashierSession | null>(null);
   const [checking, setChecking] = useState(true);
 
-  // Phone fields
   const [dial, setDial] = useState("+263");
   const [localPhone, setLocalPhone] = useState("");
-
   const [consent, setConsent] = useState(true);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -213,7 +211,7 @@ export default function CashierPage() {
             onChange={(e) => setDial(e.target.value)}
             disabled={loading}
             className="text-input"
-            style={{ width: 128, paddingLeft: 10, paddingRight: 6, flexShrink: 0 }}
+            style={{ width: 124, paddingLeft: 10, paddingRight: 6, flexShrink: 0 }}
           >
             {COUNTRIES.map((c) => (
               <option key={c.code} value={c.dial}>
