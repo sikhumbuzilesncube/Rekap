@@ -26,6 +26,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const [merchantId, setMerchantId] = useState<string | null>(null);
   const [restaurantName, setRestaurantName] = useState("");
+  const [restaurantCode, setRestaurantCode] = useState("");
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [stats, setStats] = useState({
@@ -87,7 +88,7 @@ export default function DashboardPage() {
       }
       const { data: merchant } = await supabase
         .from("merchants")
-        .select("id, name")
+        .select("id, name, code")
         .eq("user_id", session.session.user.id)
         .maybeSingle();
       if (!merchant) {
@@ -96,6 +97,7 @@ export default function DashboardPage() {
       }
       setMerchantId(merchant.id);
       setRestaurantName(merchant.name);
+      setRestaurantCode(merchant.code || "");
       await loadData(merchant.id);
       setLoading(false);
     }
@@ -146,7 +148,14 @@ export default function DashboardPage() {
           </Link>
           <div>
             <div className="dash-title">Rekap · Dashboard</div>
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>{restaurantName}</div>
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>
+              {restaurantName}
+              {restaurantCode && (
+                <>
+                  {" · "}Code: <strong>{restaurantCode}</strong>
+                </>
+              )}
+            </div>
           </div>
         </div>
         <div className="dash-actions">
