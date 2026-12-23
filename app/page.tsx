@@ -26,8 +26,8 @@ export default function Home() {
             <a href="#pricing">Pricing</a>
             <a href="#faq">FAQ</a>
           </nav>
-          <a href="/cashier" className="btn btn-primary">
-            Cashier Capture
+          <a href="/login" className="btn btn-primary">
+            Log in
           </a>
         </div>
       </header>
@@ -46,8 +46,8 @@ export default function Home() {
             people back.
           </p>
           <div className="hero-actions">
-            <a href="/dashboard" className="btn btn-primary">
-              Open Dashboard <ArrowRight size={16} />
+            <a href="/login" className="btn btn-primary">
+              Get started <ArrowRight size={16} />
             </a>
             <a href="#how-it-works" className="btn btn-outline">
               See how it works
@@ -248,7 +248,7 @@ export default function Home() {
                   <span> / month</span>
                 </div>
                 <div className="credits">{p.credits}</div>
-                <a href="/cashier" className={`btn ${p.featured ? "btn-primary" : "btn-outline"}`}>
+                <a href="/login" className={`btn ${p.featured ? "btn-primary" : "btn-outline"}`}>
                   Start with {p.name}
                 </a>
               </div>
@@ -307,8 +307,8 @@ export default function Home() {
             We are onboarding a small number of Zimbabwe restaurants for a free pilot. No cost, no
             commitment — in exchange for honest feedback.
           </p>
-          <a href="https://wa.me/" className="btn btn-primary">
-            Book a free pilot on WhatsApp <ArrowRight size={16} />
+          <a href="/login" className="btn btn-primary">
+            Get started <ArrowRight size={16} />
           </a>
         </div>
       </section>
