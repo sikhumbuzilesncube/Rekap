@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
-import { normalizePhone } from "../../lib/phone";
+import { COUNTRIES, buildPhone } from "../../lib/phone";
 import { Phone, CheckCircle2, UserPlus, LogOut, User } from "lucide-react";
 
 type RecentClient = {
@@ -23,7 +23,11 @@ export default function CashierPage() {
   const router = useRouter();
   const [cashier, setCashier] = useState<CashierSession | null>(null);
   const [checking, setChecking] = useState(true);
-  const [phone, setPhone] = useState("");
+
+  // Phone fields
+  const [dial, setDial] = useState("+263");
+  const [localPhone, setLocalPhone] = useState("");
+
   const [consent, setConsent] = useState(true);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -71,11 +75,11 @@ export default function CashierPage() {
     setMessage(null);
     if (!cashier) return;
 
-    const cleanPhone = normalizePhone(phone);
+    const cleanPhone = buildPhone(dial, localPhone);
     if (!cleanPhone) {
       setMessage({
         type: "error",
-        text: "Enter a valid phone number (e.g. 0771234567 or +447911123456).",
+        text: "Enter a valid phone number (e.g. 0771234567 or 771234567).",
       });
       return;
     }
@@ -143,7 +147,7 @@ export default function CashierPage() {
         type: "success",
         text: existing ? "Welcome back! Visit logged." : "New client captured. Survey queued.",
       });
-      setPhone("");
+      setLocalPhone("");
       await loadRecent(cashier.merchant_id);
     } catch (err: any) {
       setMessage({ type: "error", text: err?.message || "Something went wrong." });
@@ -201,19 +205,40 @@ export default function CashierPage() {
         <label className="field-label" htmlFor="phone">
           Customer phone number
         </label>
-        <div style={{ position: "relative" }}>
-          <Phone size={18} style={{ position: "absolute", left: 12, top: 13, color: "var(--muted)" }} />
-          <input
-            id="phone"
-            type="tel"
-            inputMode="tel"
-            placeholder="0771234567 or +27..."
-            className="text-input"
-            style={{ paddingLeft: 40 }}
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+
+        <div style={{ display: "flex", gap: 8 }}>
+          <select
+            aria-label="Country code"
+            value={dial}
+            onChange={(e) => setDial(e.target.value)}
             disabled={loading}
-          />
+            className="text-input"
+            style={{ width: 128, paddingLeft: 10, paddingRight: 6, flexShrink: 0 }}
+          >
+            {COUNTRIES.map((c) => (
+              <option key={c.code} value={c.dial}>
+                {c.flag} {c.dial}
+              </option>
+            ))}
+          </select>
+
+          <div style={{ position: "relative", flex: 1 }}>
+            <Phone
+              size={18}
+              style={{ position: "absolute", left: 12, top: 13, color: "var(--muted)" }}
+            />
+            <input
+              id="phone"
+              type="tel"
+              inputMode="tel"
+              placeholder={dial === "+263" ? "0771234567" : "771234567"}
+              className="text-input"
+              style={{ paddingLeft: 40 }}
+              value={localPhone}
+              onChange={(e) => setLocalPhone(e.target.value)}
+              disabled={loading}
+            />
+          </div>
         </div>
 
         <label className="consent-row">
