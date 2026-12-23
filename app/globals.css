@@ -866,3 +866,48 @@ a {
   text-align: center;
   margin-top: 16px;
 }
+
+/* CASHIER MANAGEMENT */
+.cashier-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 12px;
+}
+.cashier-manage-row:last-child {
+  border-bottom: none;
+}
+.cashier-name {
+  font-weight: 600;
+  font-size: 15px;
+}
+.cashier-pin-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--ink);
+}
+.cashier-form-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+@media (min-width: 640px) {
+  .cashier-form-grid {
+    grid-template-columns: 1fr 140px auto;
+    align-items: end;
+  }
+}
+.btn-danger-outline {
+  background: var(--bg);
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+.btn-danger-outline:hover {
+  background: #fee2e2;
+}
