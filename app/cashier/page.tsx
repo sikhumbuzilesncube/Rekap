@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { ArrowLeft, Phone, CheckCircle2, UserPlus, LogOut, User } from "lucide-react";
+import { Phone, CheckCircle2, UserPlus, LogOut, User } from "lucide-react";
 
 type RecentClient = {
   id: string;
@@ -160,11 +159,7 @@ export default function CashierPage() {
   return (
     <div className="cashier-shell">
       <div className="cashier-top">
-        <Link href="/dashboard" className="btn btn-outline" style={{ padding: "8px 12px" }}>
-          <ArrowLeft size={16} /> Dashboard
-        </Link>
         <span className="cashier-title">Rekap · Cashier</span>
-        <span style={{ width: 40 }} />
       </div>
 
       {cashier && (
