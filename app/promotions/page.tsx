@@ -37,13 +37,32 @@ function makeCode(prefix: string) {
   return `${prefix}-${out}`;
 }
 
+// Templates already show readable text with placeholders only for offer/code
 const CAMPAIGN_IDEAS = [
-  { title: "🎄 Christmas Special", text: "🎄 Merry Christmas from {restaurant}! Celebrate with us this festive season — enjoy {offer}. Valid until 26 Dec. Show code: {code}" },
-  { title: "🔥 Weekend Special", text: "🔥 Weekend Special at {restaurant}! This Saturday & Sunday only — enjoy {offer}. Show code: {code}" },
-  { title: "🗓️ Month End Special", text: "🗓️ Month End Special at {restaurant}! Treat yourself before month end — enjoy {offer}. Valid this week only. Show code: {code}" },
-  { title: "🍟 Fresh Chips Special", text: "🍟 Fresh Chips Special at {restaurant}! Hot, crispy chips this week only — enjoy {offer}. Show code: {code}" },
-  { title: "🍔 Buy 1 Get 1", text: "🍔 Buy 1 Get 1 at {restaurant}! Available today and tomorrow — enjoy {offer}. Show code: {code}" },
-  { title: "🎓 Students Special", text: "🎓 Students Special at {restaurant}! Show your student card to enjoy {offer}. Valid until Friday. Show code: {code}" },
+  {
+    title: "🎄 Christmas Special",
+    text: "🎄 Merry Christmas from {restaurant}! Celebrate with us this festive season — enjoy {offer}. Valid until 26 Dec. Show code: {code}",
+  },
+  {
+    title: "🔥 Weekend Special",
+    text: "🔥 Weekend Special at {restaurant}! This Saturday & Sunday only — enjoy {offer}. Show code: {code}",
+  },
+  {
+    title: "🗓️ Month End Special",
+    text: "🗓️ Month End Special at {restaurant}! Treat yourself before month end — enjoy {offer}. Valid this week only. Show code: {code}",
+  },
+  {
+    title: "🍟 Fresh Chips Special",
+    text: "🍟 Fresh Chips Special at {restaurant}! Hot, crispy chips this week only — enjoy {offer}. Show code: {code}",
+  },
+  {
+    title: "🍔 Buy 1 Get 1",
+    text: "🍔 Buy 1 Get 1 at {restaurant}! Available today and tomorrow — enjoy {offer}. Show code: {code}",
+  },
+  {
+    title: "🎓 Students Special",
+    text: "🎓 Students Special at {restaurant}! Show your student card to enjoy {offer}. Valid until Friday. Show code: {code}",
+  },
 ];
 
 export default function PromotionsPage() {
@@ -66,6 +85,7 @@ export default function PromotionsPage() {
       "🆕 Welcome to {restaurant}! Thanks for visiting us. Enjoy a free drink on your next visit — valid for 14 days. Show code: {code}",
   });
 
+  // General campaign state
   const [campaignTitle, setCampaignTitle] = useState("🎄 Christmas Special");
   const [campaignOffer, setCampaignOffer] = useState("a free drink on your next visit");
   const [campaignTemplate, setCampaignTemplate] = useState(
@@ -74,6 +94,12 @@ export default function PromotionsPage() {
   const [campaignAudience, setCampaignAudience] = useState<Audience>("all");
   const [campaignSending, setCampaignSending] = useState(false);
   const [campaignDone, setCampaignDone] = useState<string | null>(null);
+
+  // Replace {restaurant} in quick templates with actual restaurant name when clicked
+  function applyCampaignTemplate(idea: { title: string; text: string }) {
+    setCampaignTitle(idea.title);
+    setCampaignTemplate(idea.text.replaceAll("{restaurant}", restaurantName));
+  }
 
   async function loadData(mid: string, name: string) {
     setRestaurantName(name || "Our Restaurant");
@@ -109,7 +135,14 @@ export default function PromotionsPage() {
         return;
       }
       setMerchantId(merchant.id);
-      await loadData(merchant.id, merchant.name);
+      const finalName = merchant.name || "Our Restaurant";
+      await loadData(merchant.id, finalName);
+
+      // Pre-fill general template with real restaurant name once loaded
+      setCampaignTemplate((prev) =>
+        prev.replaceAll("{restaurant}", finalName)
+      );
+
       setLoading(false);
     }
     init();
@@ -347,18 +380,19 @@ export default function PromotionsPage() {
         <>
           <div className="dash-card">
             <div className="field-label">
-              {label} message template (use {"{restaurant}"} and {"{code}"})
+              {label} message template — you can edit the full text
             </div>
             <textarea
               className="offer-input"
               style={{ minHeight: 96, resize: "vertical" }}
-              value={templates[tab]}
+              value={templates[tab].replaceAll("{restaurant}", restaurantName)}
               onChange={(e) =>
                 setTemplates((t) => ({ ...t, [tab]: e.target.value }))
               }
             />
             <p style={{ fontSize: 12, color: "var(--muted)" }}>
-              Restaurant: <strong>{restaurantName}</strong> · Each customer gets a unique code.
+              Use {"{code}"} where the unique promo code should appear. Restaurant:{" "}
+              <strong>{restaurantName}</strong>
             </p>
           </div>
 
@@ -497,17 +531,14 @@ export default function PromotionsPage() {
             <Megaphone size={18} color="var(--accent)" /> Create a general promotion
           </div>
 
-          <div className="field-label">Quick templates</div>
+          <div className="field-label">Quick templates (auto-filled with your restaurant name)</div>
           <div className="promo-tabs" style={{ marginBottom: 16 }}>
             {CAMPAIGN_IDEAS.map((idea) => (
               <button
                 key={idea.title}
                 type="button"
                 className="promo-tab"
-                onClick={() => {
-                  setCampaignTitle(idea.title);
-                  setCampaignTemplate(idea.text);
-                }}
+                onClick={() => applyCampaignTemplate(idea)}
               >
                 {idea.title}
               </button>
@@ -534,13 +565,16 @@ export default function PromotionsPage() {
             </div>
           </div>
 
-          <label className="field-label">Message template</label>
+          <label className="field-label">Full message template (editable)</label>
           <textarea
             className="offer-input"
-            style={{ minHeight: 96, resize: "vertical" }}
+            style={{ minHeight: 100, resize: "vertical" }}
             value={campaignTemplate}
             onChange={(e) => setCampaignTemplate(e.target.value)}
           />
+          <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 12 }}>
+            You can type your own message directly. Keep {"{code}"} so each customer gets their unique code.
+          </p>
 
           <div className="field-label">Send to which customers?</div>
           <div className="promo-tabs" style={{ marginTop: 4 }}>
@@ -588,7 +622,7 @@ export default function PromotionsPage() {
           </div>
 
           <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 10 }}>
-            Each customer receives a unique PROMO-XXXX code. Their message is saved in the database and will be sent via WhatsApp/SMS once connected.
+            Each customer receives a unique PROMO-XXXX code. Their message is saved in the database.
           </p>
         </div>
       )}
