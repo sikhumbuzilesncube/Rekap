@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { ArrowLeft, Gift, CheckCircle2, Megaphone, Send } from "lucide-react";
@@ -46,6 +47,8 @@ const CAMPAIGN_IDEAS = [
 ];
 
 export default function PromotionsPage() {
+  const router = useRouter();
+  const [merchantId, setMerchantId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("birthday");
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [redemptions, setRedemptions] = useState<Redemption[]>([]);
@@ -54,7 +57,6 @@ export default function PromotionsPage() {
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [bulkWorking, setBulkWorking] = useState(false);
 
-  // Templates for lifecycle tabs
   const [templates, setTemplates] = useState<Record<"birthday" | "winback" | "welcome", string>>({
     birthday:
       "🎂 Happy Birthday from {restaurant}! Come for a free drink on us. Promotion valid for 7 days. Show code: {code}",
@@ -64,7 +66,6 @@ export default function PromotionsPage() {
       "🆕 Welcome to {restaurant}! Thanks for visiting us. Enjoy a free drink on your next visit — valid for 14 days. Show code: {code}",
   });
 
-  // General campaign state
   const [campaignTitle, setCampaignTitle] = useState("🎄 Christmas Special");
   const [campaignOffer, setCampaignOffer] = useState("a free drink on your next visit");
   const [campaignTemplate, setCampaignTemplate] = useState(
@@ -74,44 +75,45 @@ export default function PromotionsPage() {
   const [campaignSending, setCampaignSending] = useState(false);
   const [campaignDone, setCampaignDone] = useState<string | null>(null);
 
-  async function getMerchant() {
-    const { data } = await supabase
-      .from("merchants")
-      .select("id, name")
-      .limit(1)
-      .single();
-    return data as { id: string; name: string } | null;
-  }
-
-  async function loadData() {
-    setLoading(true);
-    const merchant = await getMerchant();
-    if (!merchant) {
-      setLoading(false);
-      return;
-    }
-
-    setRestaurantName(merchant.name || "Our Restaurant");
+  async function loadData(mid: string, name: string) {
+    setRestaurantName(name || "Our Restaurant");
 
     const { data: clientData } = await supabase
       .from("clients")
       .select("id, phone, visit_count, last_visit_at, dob_day, dob_month")
-      .eq("merchant_id", merchant.id);
+      .eq("merchant_id", mid);
     setClients((clientData || []) as ClientRow[]);
 
     const { data: redemptionData } = await supabase
       .from("redemptions")
       .select("*")
-      .eq("merchant_id", merchant.id)
+      .eq("merchant_id", mid)
       .order("sent_at", { ascending: false });
     setRedemptions((redemptionData || []) as Redemption[]);
-
-    setLoading(false);
   }
 
   useEffect(() => {
-    loadData();
-  }, []);
+    async function init() {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) {
+        router.push("/login");
+        return;
+      }
+      const { data: merchant } = await supabase
+        .from("merchants")
+        .select("id, name")
+        .eq("user_id", session.session.user.id)
+        .maybeSingle();
+      if (!merchant) {
+        router.push("/onboarding");
+        return;
+      }
+      setMerchantId(merchant.id);
+      await loadData(merchant.id, merchant.name);
+      setLoading(false);
+    }
+    init();
+  }, [router]);
 
   const thisMonth = new Date().getMonth() + 1;
 
@@ -173,19 +175,14 @@ export default function PromotionsPage() {
   }
 
   async function sendPromo(client: ClientRow) {
-    if (tab === "general") return;
+    if (!merchantId || tab === "general") return;
     setWorkingId(client.id);
-    const merchant = await getMerchant();
-    if (!merchant) {
-      setWorkingId(null);
-      return;
-    }
 
     const code = makeCode(prefix);
     const fullMessage = renderMessage(templates[tab], code);
 
     await supabase.from("redemptions").insert({
-      merchant_id: merchant.id,
+      merchant_id: merchantId,
       client_id: client.id,
       promotion_type: tab,
       code,
@@ -193,21 +190,19 @@ export default function PromotionsPage() {
     });
 
     await supabase.from("messages").insert({
-      merchant_id: merchant.id,
+      merchant_id: merchantId,
       client_id: client.id,
       direction: "outbound",
       body: fullMessage,
       message_type: "marketing",
     });
 
-    await loadData();
+    await loadData(merchantId, restaurantName);
     setWorkingId(null);
   }
 
   async function generateAll() {
-    const merchant = await getMerchant();
-    if (!merchant) return;
-
+    if (!merchantId) return;
     const pending = list.filter((c) => !latestRedemption(c.id, tab));
     if (pending.length === 0) return;
 
@@ -218,7 +213,7 @@ export default function PromotionsPage() {
       const fullMessage = renderMessage(templates[tab], code);
 
       await supabase.from("redemptions").insert({
-        merchant_id: merchant.id,
+        merchant_id: merchantId,
         client_id: client.id,
         promotion_type: tab,
         code,
@@ -226,7 +221,7 @@ export default function PromotionsPage() {
       });
 
       await supabase.from("messages").insert({
-        merchant_id: merchant.id,
+        merchant_id: merchantId,
         client_id: client.id,
         direction: "outbound",
         body: fullMessage,
@@ -234,7 +229,7 @@ export default function PromotionsPage() {
       });
     }
 
-    await loadData();
+    await loadData(merchantId, restaurantName);
     setBulkWorking(false);
   }
 
@@ -243,10 +238,9 @@ export default function PromotionsPage() {
       .from("redemptions")
       .update({ redeemed_at: new Date().toISOString() })
       .eq("id", redemption.id);
-    await loadData();
+    if (merchantId) await loadData(merchantId, restaurantName);
   }
 
-  // ---- General Campaign Sending ----
   function getAudienceClients(): ClientRow[] {
     if (campaignAudience === "all") return clients;
     if (campaignAudience === "returning")
@@ -258,9 +252,7 @@ export default function PromotionsPage() {
   }
 
   async function sendGeneralCampaign() {
-    const merchant = await getMerchant();
-    if (!merchant) return;
-
+    if (!merchantId) return;
     const audience = getAudienceClients();
     if (audience.length === 0) return;
 
@@ -274,7 +266,7 @@ export default function PromotionsPage() {
       const fullMessage = renderMessage(campaignTemplate, code, campaignOffer);
 
       await supabase.from("redemptions").insert({
-        merchant_id: merchant.id,
+        merchant_id: merchantId,
         client_id: client.id,
         promotion_type: promoType,
         code,
@@ -282,7 +274,7 @@ export default function PromotionsPage() {
       });
 
       await supabase.from("messages").insert({
-        merchant_id: merchant.id,
+        merchant_id: merchantId,
         client_id: client.id,
         direction: "outbound",
         body: fullMessage,
@@ -294,7 +286,15 @@ export default function PromotionsPage() {
       `Sent "${campaignTitle}" to ${audience.length} customer${audience.length === 1 ? "" : "s"}.`
     );
     setCampaignSending(false);
-    await loadData();
+    await loadData(merchantId, restaurantName);
+  }
+
+  if (loading) {
+    return (
+      <div className="dash-shell">
+        <p style={{ color: "var(--muted)" }}>Loading promotions...</p>
+      </div>
+    );
   }
 
   const pendingCount = list.filter((c) => !latestRedemption(c.id, tab)).length;
@@ -390,9 +390,7 @@ export default function PromotionsPage() {
             </div>
           )}
 
-          {loading ? (
-            <p style={{ color: "var(--muted)" }}>Loading...</p>
-          ) : list.length === 0 ? (
+          {list.length === 0 ? (
             <div className="dash-card">
               <p style={{ fontSize: 14, color: "var(--muted)" }}>
                 No customers in this group right now.
@@ -494,7 +492,6 @@ export default function PromotionsPage() {
           )}
         </>
       ) : (
-        /* GENERAL CAMPAIGN TAB */
         <div className="campaign-box">
           <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600, marginBottom: 14 }}>
             <Megaphone size={18} color="var(--accent)" /> Create a general promotion
