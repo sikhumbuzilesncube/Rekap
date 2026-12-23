@@ -4,7 +4,15 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
-import { Users, Phone, ArrowLeft, MessageSquare, Gift, LogOut } from "lucide-react";
+import {
+  Users,
+  Phone,
+  ArrowLeft,
+  MessageSquare,
+  Gift,
+  LogOut,
+  UserPlus,
+} from "lucide-react";
 
 type ClientRow = {
   id: string;
@@ -142,6 +150,9 @@ export default function DashboardPage() {
           </div>
         </div>
         <div className="dash-actions">
+          <Link href="/cashiers" className="btn btn-outline">
+            <UserPlus size={16} /> Cashiers
+          </Link>
           <Link href="/promotions" className="btn btn-outline">
             <Gift size={16} /> Promotions
           </Link>
@@ -195,7 +206,10 @@ export default function DashboardPage() {
       <div className="dash-card">
         <div className="dash-card-header">
           <span className="dash-card-title">
-            <Users size={18} style={{ verticalAlign: "middle", marginRight: 6, color: "var(--accent)" }} />
+            <Users
+              size={18}
+              style={{ verticalAlign: "middle", marginRight: 6, color: "var(--accent)" }}
+            />
             Customer Base
           </span>
           <span style={{ fontSize: 12, color: "var(--muted)" }}>{clients.length} total</span>
