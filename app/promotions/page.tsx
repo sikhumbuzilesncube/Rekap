@@ -22,6 +22,7 @@ type Redemption = {
   code: string;
   sent_at: string;
   redeemed_at: string | null;
+  expires_at: string | null;
   offer_text: string | null;
 };
 
@@ -37,7 +38,6 @@ function makeCode(prefix: string) {
   return `${prefix}-${out}`;
 }
 
-// Templates already show readable text with placeholders only for offer/code
 const CAMPAIGN_IDEAS = [
   {
     title: "🎄 Christmas Special",
@@ -85,7 +85,6 @@ export default function PromotionsPage() {
       "🆕 Welcome to {restaurant}! Thanks for visiting us. Enjoy a free drink on your next visit — valid for 14 days. Show code: {code}",
   });
 
-  // General campaign state
   const [campaignTitle, setCampaignTitle] = useState("🎄 Christmas Special");
   const [campaignOffer, setCampaignOffer] = useState("a free drink on your next visit");
   const [campaignTemplate, setCampaignTemplate] = useState(
@@ -95,7 +94,6 @@ export default function PromotionsPage() {
   const [campaignSending, setCampaignSending] = useState(false);
   const [campaignDone, setCampaignDone] = useState<string | null>(null);
 
-  // Replace {restaurant} in quick templates with actual restaurant name when clicked
   function applyCampaignTemplate(idea: { title: string; text: string }) {
     setCampaignTitle(idea.title);
     setCampaignTemplate(idea.text.replaceAll("{restaurant}", restaurantName));
@@ -138,10 +136,7 @@ export default function PromotionsPage() {
       const finalName = merchant.name || "Our Restaurant";
       await loadData(merchant.id, finalName);
 
-      // Pre-fill general template with real restaurant name once loaded
-      setCampaignTemplate((prev) =>
-        prev.replaceAll("{restaurant}", finalName)
-      );
+      setCampaignTemplate((prev) => prev.replaceAll("{restaurant}", finalName));
 
       setLoading(false);
     }
@@ -213,6 +208,8 @@ export default function PromotionsPage() {
 
     const code = makeCode(prefix);
     const fullMessage = renderMessage(templates[tab], code);
+    const days = tab === "welcome" ? 14 : 7;
+    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 
     await supabase.from("redemptions").insert({
       merchant_id: merchantId,
@@ -220,6 +217,7 @@ export default function PromotionsPage() {
       promotion_type: tab,
       code,
       offer_text: fullMessage,
+      expires_at: expiresAt,
     });
 
     await supabase.from("messages").insert({
@@ -240,6 +238,8 @@ export default function PromotionsPage() {
     if (pending.length === 0) return;
 
     setBulkWorking(true);
+    const days = tab === "welcome" ? 14 : 7;
+    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 
     for (const client of pending) {
       const code = makeCode(prefix);
@@ -251,6 +251,7 @@ export default function PromotionsPage() {
         promotion_type: tab,
         code,
         offer_text: fullMessage,
+        expires_at: expiresAt,
       });
 
       await supabase.from("messages").insert({
@@ -293,6 +294,7 @@ export default function PromotionsPage() {
     setCampaignDone(null);
 
     const promoType = `general_${Date.now()}`;
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
     for (const client of audience) {
       const code = makeCode("PROMO");
@@ -304,6 +306,7 @@ export default function PromotionsPage() {
         promotion_type: promoType,
         code,
         offer_text: fullMessage,
+        expires_at: expiresAt,
       });
 
       await supabase.from("messages").insert({
@@ -435,6 +438,8 @@ export default function PromotionsPage() {
               const red = latestRedemption(c.id, tab);
               const previewCode = red?.code || makeCode(prefix);
               const previewMessage = renderMessage(templates[tab], previewCode);
+              const isExpired =
+                red?.expires_at && new Date(red.expires_at).getTime() < Date.now();
 
               return (
                 <div key={c.id} className="promo-card">
@@ -469,8 +474,14 @@ export default function PromotionsPage() {
                           fontSize: 13,
                         }}
                       >
-                        <div style={{ marginBottom: 8 }}>
+                        <div style={{ marginBottom: 8, display: "flex", justifyContent: "space-between" }}>
                           <span className="code-pill">{red.code}</span>
+                          {red.expires_at && (
+                            <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                              {isExpired ? "Expired " : "Expires "}
+                              {new Date(red.expires_at).toLocaleDateString()}
+                            </span>
+                          )}
                         </div>
                         <p>{red.offer_text}</p>
                       </div>
@@ -482,6 +493,8 @@ export default function PromotionsPage() {
                           >
                             <CheckCircle2 size={13} /> Redeemed
                           </span>
+                        ) : isExpired ? (
+                          <span className="rating-badge rating-bad">Expired</span>
                         ) : (
                           <button
                             className="btn btn-primary"
@@ -622,7 +635,7 @@ export default function PromotionsPage() {
           </div>
 
           <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 10 }}>
-            Each customer receives a unique PROMO-XXXX code. Their message is saved in the database.
+            Each customer receives a unique PROMO-XXXX code valid for 7 days. Their message is saved in the database.
           </p>
         </div>
       )}
