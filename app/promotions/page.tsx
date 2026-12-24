@@ -643,6 +643,59 @@ export default function PromotionsPage() {
             Codes like PROMO-7K2P are generated automatically for each customer (valid 7 days). No
             typing needed.
           </p>
+
+          {/* Recent general codes for this restaurant */}
+          {redemptions.filter((r) => r.promotion_type.startsWith("general_")).length > 0 && (
+            <div style={{ marginTop: 20 }}>
+              <div className="field-label">Recent general promo codes</div>
+              {redemptions
+                .filter((r) => r.promotion_type.startsWith("general_"))
+                .slice(0, 20)
+                .map((r) => {
+                  const client = clients.find((c) => c.id === r.client_id);
+                  const isExpired =
+                    r.expires_at && new Date(r.expires_at).getTime() < Date.now();
+                  return (
+                    <div key={r.id} className="promo-card">
+                      <div className="promo-header">
+                        <span className="promo-phone">{client?.phone || "Client"}</span>
+                        <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                          {r.expires_at &&
+                            `${isExpired ? "Expired" : "Expires"} ${new Date(
+                              r.expires_at
+                            ).toLocaleDateString()}`}
+                        </span>
+                      </div>
+                      <div style={{ marginTop: 6 }}>
+                        <span className="code-pill">{r.code}</span>
+                      </div>
+                      <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
+                        {r.offer_text}
+                      </p>
+                      <div className="promo-actions">
+                        {r.redeemed_at ? (
+                          <span
+                            className="rating-badge rating-good"
+                            style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+                          >
+                            <CheckCircle2 size={13} /> Redeemed
+                          </span>
+                        ) : isExpired ? (
+                          <span className="rating-badge rating-bad">Expired</span>
+                        ) : (
+                          <button
+                            className="btn btn-primary"
+                            onClick={() => markRedeemed(r)}
+                          >
+                            Mark redeemed
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
         </div>
       )}
     </div>
