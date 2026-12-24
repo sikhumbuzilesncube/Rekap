@@ -1,5 +1,5 @@
 import {
-  MessageSquareHeart,
+  MessageSquare,
   Users,
   Repeat,
   Gift,
@@ -7,6 +7,9 @@ import {
   AlertTriangle,
   ArrowRight,
   Check,
+  Phone,
+  BarChart3,
+  ShieldCheck,
 } from "lucide-react";
 
 export default function Home() {
@@ -21,8 +24,7 @@ export default function Home() {
           <nav className="nav-links">
             <a href="#how-it-works">How it works</a>
             <a href="#features">Features</a>
-            <a href="/dashboard">Dashboard</a>
-            <a href="/cashier">Cashier</a>
+            <a href="#insights">Insights</a>
             <a href="#pricing">Pricing</a>
             <a href="#faq">FAQ</a>
           </nav>
@@ -34,28 +36,49 @@ export default function Home() {
 
       <section className="hero">
         <div className="container">
-          <p className="eyebrow">Built for Zimbabwe restaurants</p>
+          <p className="eyebrow">Customer retention platform for restaurants</p>
           <h1>
             Know your customers.
             <br />
             Bring them back.
           </h1>
           <p>
-            One WhatsApp message after every visit. The customer replies with a single emoji.
-            Rekap turns that into real feedback, a customer list you own, and promotions that bring
-            people back.
+            One message after every visit. The customer replies with a single emoji. Rekap turns
+            that into real feedback, a customer list you own, and promotions that bring people back.
           </p>
           <div className="hero-actions">
             <a href="/login" className="btn btn-primary">
-              Get started <ArrowRight size={16} />
+              Start free pilot <ArrowRight size={16} />
             </a>
             <a href="#how-it-works" className="btn btn-outline">
               See how it works
             </a>
           </div>
           <p className="hero-note">
-            No forms. No QR codes. No app to install. Works with your phone at the till.
+            No forms. No QR codes. No app to install. Runs on the phone at your till.
           </p>
+        </div>
+      </section>
+
+      {/* TRUST STRIP */}
+      <section className="trust-strip">
+        <div className="container trust-grid">
+          <div>
+            <div className="trust-num">10 sec</div>
+            <div className="trust-label">At the till per customer</div>
+          </div>
+          <div>
+            <div className="trust-num">1 emoji</div>
+            <div className="trust-label">To rate every visit</div>
+          </div>
+          <div>
+            <div className="trust-num">0 apps</div>
+            <div className="trust-label">For customers to install</div>
+          </div>
+          <div>
+            <div className="trust-num">100%</div>
+            <div className="trust-label">Customer data you own</div>
+          </div>
         </div>
       </section>
 
@@ -70,22 +93,22 @@ export default function Home() {
               {
                 n: "01",
                 title: "Capture",
-                text: "At payment, your cashier takes the customer's number. It takes 10 seconds, with consent.",
+                text: "At payment, the cashier takes the customer's number. Ten seconds, with clear consent.",
               },
               {
                 n: "02",
                 title: "Survey",
-                text: "30 minutes later, the customer gets a WhatsApp: How was your visit? They reply with one emoji.",
+                text: "After the visit, the customer gets one message: How was your visit? They reply with one emoji.",
               },
               {
                 n: "03",
                 title: "Build your base",
-                text: "Every customer is now in your database — who's new, who's returning, who's drifting away.",
+                text: "Every customer is now in your database — who is new, who returns, who is drifting away.",
               },
               {
                 n: "04",
                 title: "Bring them back",
-                text: "Send birthday offers, welcome offers, and we miss you discounts automatically.",
+                text: "Send birthday offers, welcome offers, and we-miss-you discounts automatically.",
               },
             ].map((s) => (
               <div key={s.n} className="card">
@@ -102,16 +125,16 @@ export default function Home() {
         <div className="container">
           <div className="section-header">
             <h2>Three things you finally own</h2>
-            <p>Feedback, customer retention, and promotions — all working together.</p>
+            <p>Feedback, customer retention, and promotions — working together in one platform.</p>
           </div>
           <div className="grid-3">
             {[
               {
-                icon: MessageSquareHeart,
+                icon: MessageSquare,
                 title: "Real feedback",
                 points: [
                   "Emoji ratings, no forms",
-                  "Negative alerts in under an hour",
+                  "Negative alerts within the hour",
                   "Google review funnel for happy guests",
                 ],
               },
@@ -121,7 +144,7 @@ export default function Home() {
                 points: [
                   "Every customer captured with consent",
                   "Visit history and retention tracking",
-                  "Know who's new, returning, and lapsed",
+                  "Know who is new, returning, and lapsed",
                 ],
               },
               {
@@ -130,19 +153,19 @@ export default function Home() {
                 points: [
                   "Birthday offers for loyal customers",
                   "Welcome offers for new customers",
-                  "We miss you discounts for lapsed customers",
+                  "Win-back discounts for lapsed customers",
                 ],
               },
             ].map((f) => {
               const Icon = f.icon;
               return (
                 <div key={f.title} className="card">
-                  <Icon size={24} color="#C2410C" />
+                  <Icon size={22} color="#C2410C" />
                   <h3>{f.title}</h3>
                   <ul className="feature-list">
                     {f.points.map((p) => (
                       <li key={p}>
-                        <Check size={16} className="check" />
+                        <Check size={15} className="check" />
                         {p}
                       </li>
                     ))}
@@ -154,25 +177,25 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="section-dark">
+      <section id="insights" className="section-dark">
         <div className="container grid-2">
           <div>
             <h2>Your numbers, without the guesswork</h2>
             <p>
-              Every visit tells you something. Rekap shows you the signal — what customers think,
-              who is coming back, and what to do next.
+              Every visit tells you something. Rekap shows the signal — what customers think, who
+              is coming back, and what to do next.
             </p>
             <ul className="dark-list">
               {[
                 { icon: Star, text: "Daily sentiment score and trends" },
                 { icon: Repeat, text: "Retention rate — who returns and how often" },
                 { icon: AlertTriangle, text: "Instant alerts when a customer is unhappy" },
-                { icon: Users, text: "Capture rate per cashier, per shift" },
+                { icon: BarChart3, text: "Capture rate per cashier, per shift" },
               ].map((item) => {
                 const Icon = item.icon;
                 return (
                   <li key={item.text}>
-                    <Icon size={20} />
+                    <Icon size={18} />
                     {item.text}
                   </li>
                 );
@@ -180,7 +203,7 @@ export default function Home() {
             </ul>
           </div>
           <div className="metrics-card">
-            <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 14 }}>
+            <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 13 }}>
               Example · This week
             </p>
             <div className="metrics-grid">
@@ -262,14 +285,14 @@ export default function Home() {
       </section>
 
       <section id="faq" className="section section-subtle">
-        <div className="container" style={{ maxWidth: 768 }}>
+        <div className="container" style={{ maxWidth: 780 }}>
           <div className="section-header">
             <h2>Questions restaurants ask</h2>
           </div>
           {[
             {
               q: "Will my cashiers actually capture numbers?",
-              a: "It takes about 10 seconds. We train your team on-site and show you capture rate per cashier on the dashboard, so you can see who is doing it and coach where needed.",
+              a: "It takes about 10 seconds. We train your team on-site and show capture rate per cashier on the dashboard, so you can see who is doing it and coach where needed.",
             },
             {
               q: "Do customers reply?",
@@ -301,14 +324,14 @@ export default function Home() {
       </section>
 
       <section id="pilot" className="cta">
-        <div className="container" style={{ maxWidth: 768 }}>
+        <div className="container" style={{ maxWidth: 780 }}>
           <h2>Try Rekap free for 2 months</h2>
           <p>
             We are onboarding a small number of Zimbabwe restaurants for a free pilot. No cost, no
             commitment — in exchange for honest feedback.
           </p>
           <a href="/login" className="btn btn-primary">
-            Get started <ArrowRight size={16} />
+            Start free pilot <ArrowRight size={16} />
           </a>
         </div>
       </section>
@@ -318,7 +341,9 @@ export default function Home() {
           <p>
             <strong>Rekap</strong> — a GatekeeperAI product
           </p>
-          <p>Harare, Zimbabwe · Pay via PayNow</p>
+          <p style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <ShieldCheck size={14} /> Harare, Zimbabwe · Pay via PayNow
+          </p>
         </div>
       </footer>
     </div>
