@@ -199,6 +199,9 @@ export default function PromotionsPage() {
     if (offerText !== undefined) {
       msg = msg.replaceAll("{offer}", offerText);
     }
+    if (!raw.includes("{code}")) {
+      msg = `${msg.trim()} Show code: ${code}`;
+    }
     return msg;
   }
 
@@ -337,7 +340,7 @@ export default function PromotionsPage() {
   const audienceCount = getAudienceClients().length;
   const previewGeneral = renderMessage(
     campaignTemplate,
-    "PROMO-XXXX",
+    "PROMO-7K2P",
     campaignOffer
   );
 
@@ -394,7 +397,8 @@ export default function PromotionsPage() {
               }
             />
             <p style={{ fontSize: 12, color: "var(--muted)" }}>
-              Use {"{code}"} where the unique promo code should appear. Restaurant:{" "}
+              Codes are generated automatically per customer. Keep {"{code}"} where you want it to
+              appear — or Rekap will add it at the end. Restaurant:{" "}
               <strong>{restaurantName}</strong>
             </p>
           </div>
@@ -586,7 +590,8 @@ export default function PromotionsPage() {
             onChange={(e) => setCampaignTemplate(e.target.value)}
           />
           <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 12 }}>
-            You can type your own message directly. Keep {"{code}"} so each customer gets their unique code.
+            Codes are generated automatically per customer. Keep {"{code}"} where you want it to
+            appear — or Rekap will add it at the end.
           </p>
 
           <div className="field-label">Send to which customers?</div>
@@ -635,7 +640,8 @@ export default function PromotionsPage() {
           </div>
 
           <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 10 }}>
-            Each customer receives a unique PROMO-XXXX code valid for 7 days. Their message is saved in the database.
+            Codes like PROMO-7K2P are generated automatically for each customer (valid 7 days). No
+            typing needed.
           </p>
         </div>
       )}
