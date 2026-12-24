@@ -12,6 +12,7 @@ import {
   Gift,
   LogOut,
   UserPlus,
+  Inbox,
 } from "lucide-react";
 
 type ClientRow = {
@@ -167,6 +168,9 @@ export default function DashboardPage() {
           </Link>
           <Link href="/surveys" className="btn btn-outline">
             <MessageSquare size={16} /> Surveys
+          </Link>
+          <Link href="/messages" className="btn btn-outline">
+            <Inbox size={16} /> Messages
           </Link>
           <Link href="/cashier-login" className="btn btn-primary">
             <Phone size={16} /> Cashier Sign-in
