@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { COUNTRIES, buildPhone } from "../../lib/phone";
-import { Phone, CheckCircle2, UserPlus, LogOut, User, Ticket } from "lucide-react";
+import { canSendMessage, deductOneCredit, blockedMessage } from "../../lib/credits";
+import { Phone, CheckCircle2, UserPlus, LogOut, User, Ticket, AlertTriangle } from "lucide-react";
 
 type RecentClient = {
   id: string;
@@ -31,6 +32,7 @@ export default function CashierPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [recent, setRecent] = useState<RecentClient[]>([]);
+  const [blocked, setBlocked] = useState<string | null>(null);
 
   async function loadRecent(mid: string) {
     const { data } = await supabase
@@ -40,6 +42,15 @@ export default function CashierPage() {
       .order("created_at", { ascending: false })
       .limit(5);
     if (data) setRecent(data);
+  }
+
+  async function checkCredits(mid: string) {
+    const result = await canSendMessage(mid);
+    if (!result.allowed) {
+      setBlocked(blockedMessage(result.reason));
+    } else {
+      setBlocked(null);
+    }
   }
 
   useEffect(() => {
@@ -56,7 +67,9 @@ export default function CashierPage() {
           return;
         }
         setCashier(parsed);
-        loadRecent(parsed.merchant_id).then(() => setChecking(false));
+        Promise.all([loadRecent(parsed.merchant_id), checkCredits(parsed.merchant_id)]).then(() =>
+          setChecking(false)
+        );
       } catch {
         router.push("/cashier-login");
       }
@@ -73,6 +86,14 @@ export default function CashierPage() {
     e.preventDefault();
     setMessage(null);
     if (!cashier) return;
+
+    // Re-check credits before saving
+    const check = await canSendMessage(cashier.merchant_id);
+    if (!check.allowed) {
+      setBlocked(blockedMessage(check.reason));
+      setMessage({ type: "error", text: blockedMessage(check.reason) });
+      return;
+    }
 
     const cleanPhone = buildPhone(dial, localPhone);
     if (!cleanPhone) {
@@ -140,6 +161,9 @@ export default function CashierPage() {
           visit_id: visitRow.id,
           status: "pending",
         });
+
+        // Deduct 1 credit for the queued survey
+        await deductOneCredit(cashier.merchant_id);
       }
 
       setMessage({
@@ -147,7 +171,7 @@ export default function CashierPage() {
         text: existing ? "Welcome back! Visit logged." : "New client captured. Survey queued.",
       });
       setLocalPhone("");
-      await loadRecent(cashier.merchant_id);
+      await Promise.all([loadRecent(cashier.merchant_id), checkCredits(cashier.merchant_id)]);
     } catch (err: any) {
       setMessage({ type: "error", text: err?.message || "Something went wrong." });
     } finally {
@@ -201,6 +225,19 @@ export default function CashierPage() {
         </div>
       )}
 
+      {blocked && (
+        <div className="alert alert-error" style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>Messages paused</strong>
+            <div style={{ marginTop: 4 }}>{blocked}</div>
+            <div style={{ marginTop: 8 }}>
+              Ask the manager to open the dashboard and top up or renew.
+            </div>
+          </div>
+        </div>
+      )}
+
       {message && (
         <div className={`alert ${message.type === "success" ? "alert-success" : "alert-error"}`}>
           {message.text}
@@ -217,7 +254,7 @@ export default function CashierPage() {
             aria-label="Country code"
             value={dial}
             onChange={(e) => setDial(e.target.value)}
-            disabled={loading}
+            disabled={loading || !!blocked}
             className="text-input"
             style={{ width: 124, paddingLeft: 10, paddingRight: 6, flexShrink: 0 }}
           >
@@ -242,7 +279,7 @@ export default function CashierPage() {
               style={{ paddingLeft: 40 }}
               value={localPhone}
               onChange={(e) => setLocalPhone(e.target.value)}
-              disabled={loading}
+              disabled={loading || !!blocked}
             />
           </div>
         </div>
@@ -252,7 +289,7 @@ export default function CashierPage() {
             type="checkbox"
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
-            disabled={loading}
+            disabled={loading || !!blocked}
           />
           <span>
             Customer agrees to receive a quick WhatsApp/SMS rating message and occasional offers.
@@ -260,7 +297,11 @@ export default function CashierPage() {
           </span>
         </label>
 
-        <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
+        <button
+          type="submit"
+          className="btn btn-primary btn-block"
+          disabled={loading || !!blocked}
+        >
           {loading ? "Saving..." : (
             <>
               <CheckCircle2 size={18} /> Save & Queue Survey
