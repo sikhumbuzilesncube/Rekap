@@ -1,16 +1,11 @@
 import { supabase } from "./supabase";
 
+export type BlockReason = "no_credits" | "trial_expired" | "suspended" | "not_found";
+
 export type CreditCheck =
   | { allowed: true; credits: number; merchantId: string }
-  | { allowed: false; reason: "no_credits" | "trial_expired" | "suspended" | "not_found" };
+  | { allowed: false; reason: BlockReason };
 
-/**
- * Checks whether the merchant is allowed to send an outbound message right now.
- * Rules:
- * - account_status = 'suspended' -> blocked
- * - plan = 'trial' and trial_expires_at < now -> blocked (trial_expired)
- * - credits_remaining <= 0 -> blocked (no_credits)
- */
 export async function canSendMessage(merchantId: string): Promise<CreditCheck> {
   const { data: m } = await supabase
     .from("merchants")
@@ -33,9 +28,6 @@ export async function canSendMessage(merchantId: string): Promise<CreditCheck> {
   return { allowed: true, credits, merchantId };
 }
 
-/**
- * Deducts 1 credit from a merchant. Never goes below 0.
- */
 export async function deductOneCredit(merchantId: string) {
   const { data: m } = await supabase
     .from("merchants")
@@ -53,7 +45,7 @@ export async function deductOneCredit(merchantId: string) {
     .eq("id", merchantId);
 }
 
-export function blockedMessage(reason: CreditCheck extends { allowed: false } ? CreditCheck["reason"] : string) {
+export function blockedMessage(reason: BlockReason): string {
   if (reason === "trial_expired")
     return "Your 24-hour trial has ended. Choose a plan to continue sending messages.";
   if (reason === "no_credits")
