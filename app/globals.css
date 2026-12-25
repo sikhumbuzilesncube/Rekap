@@ -1089,3 +1089,44 @@ a {
   color: var(--muted);
   margin-top: 4px;
 }
+
+/* TRIAL BANNER + COUNTDOWN */
+.trial-banner {
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.trial-banner-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.trial-title {
+  font-weight: 600;
+  font-size: 15px;
+  color: #9a3412;
+}
+.trial-countdown {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  color: #9a3412;
+}
+.trial-sub {
+  font-size: 13px;
+  color: #7c2d12;
+  margin-top: 6px;
+}
+.trial-expired {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+.trial-expired .trial-title,
+.trial-expired .trial-countdown,
+.trial-expired .trial-sub {
+  color: #991b1b;
+}
