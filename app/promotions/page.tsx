@@ -515,4 +515,225 @@ export default function PromotionsPage() {
                         }}
                       >
                         <div style={{ marginBottom: 8, display: "flex", justifyContent: "space-between" }}>
-                          <span className="code-pill">{
+                          <span className="code-pill">{red.code}</span>
+                          {red.expires_at && (
+                            <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                              {isExpired ? "Expired " : "Expires "}
+                              {new Date(red.expires_at).toLocaleDateString()}
+                            </span>
+                          )}
+                        </div>
+                        <p>{red.offer_text}</p>
+                      </div>
+                      <div className="promo-actions">
+                        {red.redeemed_at ? (
+                          <span
+                            className="rating-badge rating-good"
+                            style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+                          >
+                            <CheckCircle2 size={13} /> Redeemed
+                          </span>
+                        ) : isExpired ? (
+                          <span className="rating-badge rating-bad">Expired</span>
+                        ) : (
+                          <button
+                            className="btn btn-primary"
+                            onClick={() => markRedeemed(red)}
+                          >
+                            Mark redeemed
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          background: "var(--bg-subtle)",
+                          border: "1px dashed var(--line)",
+                          borderRadius: 10,
+                          padding: 12,
+                          marginTop: 8,
+                          fontSize: 13,
+                          color: "var(--muted)",
+                        }}
+                      >
+                        <div style={{ fontSize: 11, marginBottom: 4 }}>Message preview:</div>
+                        {previewMessage}
+                      </div>
+                      <div className="promo-actions">
+                        <button
+                          className="btn btn-primary"
+                          disabled={workingId === c.id || !!blocked}
+                          onClick={() => sendPromo(c)}
+                        >
+                          <Gift size={15} />{" "}
+                          {workingId === c.id ? "Generating..." : `Send ${label} offer`}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </>
+      ) : (
+        <div className="campaign-box">
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600, marginBottom: 14 }}>
+            <Megaphone size={18} color="var(--accent)" /> Create a general promotion
+          </div>
+
+          <div className="field-label">Quick templates (auto-filled with your restaurant name)</div>
+          <div className="promo-tabs" style={{ marginBottom: 16 }}>
+            {CAMPAIGN_IDEAS.map((idea) => (
+              <button
+                key={idea.title}
+                type="button"
+                className="promo-tab"
+                onClick={() => applyCampaignTemplate(idea)}
+              >
+                {idea.title}
+              </button>
+            ))}
+          </div>
+
+          <div className="campaign-grid">
+            <div>
+              <label className="field-label">Campaign name (internal)</label>
+              <input
+                className="offer-input"
+                value={campaignTitle}
+                onChange={(e) => setCampaignTitle(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="field-label">Offer (replaces {"{offer}"})</label>
+              <input
+                className="offer-input"
+                value={campaignOffer}
+                onChange={(e) => setCampaignOffer(e.target.value)}
+                placeholder="e.g. 20% off your next meal"
+              />
+            </div>
+          </div>
+
+          <label className="field-label">Full message template (editable)</label>
+          <textarea
+            className="offer-input"
+            style={{ minHeight: 100, resize: "vertical" }}
+            value={campaignTemplate}
+            onChange={(e) => setCampaignTemplate(e.target.value)}
+          />
+          <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 12 }}>
+            Codes are generated automatically per customer. Keep {"{code}"} where you want it to
+            appear — or Rekap will add it at the end.
+          </p>
+
+          <div className="field-label">Send to which customers?</div>
+          <div className="promo-tabs" style={{ marginTop: 4 }}>
+            {(
+              [
+                { id: "all", label: `All (${clients.length})` },
+                { id: "returning", label: `Returning (${clients.filter((c) => c.visit_count > 1).length})` },
+                { id: "new", label: `New (${welcomeClients.length})` },
+                { id: "lapsed", label: `Lapsed (${winbackClients.length})` },
+              ] as { id: Audience; label: string }[]
+            ).map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className={`promo-tab ${campaignAudience === a.id ? "active" : ""}`}
+                onClick={() => setCampaignAudience(a.id)}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="field-label" style={{ marginTop: 14 }}>
+            Preview (first customer message)
+          </div>
+          <div className="campaign-preview">{previewGeneral}</div>
+
+          {campaignDone && (
+            <div className="alert alert-success" style={{ marginTop: 12 }}>
+              {campaignDone}
+            </div>
+          )}
+
+          <div className="promo-actions" style={{ marginTop: 14 }}>
+            <button
+              className="btn btn-primary"
+              disabled={campaignSending || audienceCount === 0 || !!blocked}
+              onClick={sendGeneralCampaign}
+            >
+              <Send size={15} />{" "}
+              {campaignSending
+                ? "Sending..."
+                : `Send to ${audienceCount} customer${audienceCount === 1 ? "" : "s"}`}
+            </button>
+          </div>
+
+          <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 10 }}>
+            Codes like PROMO-7K2P are generated automatically for each customer (valid 7 days). No
+            typing needed.
+          </p>
+
+          {/* Recent general codes */}
+          {redemptions.filter((r) => r.promotion_type.startsWith("general_")).length > 0 && (
+            <div style={{ marginTop: 20 }}>
+              <div className="field-label">Recent general promo codes</div>
+              {redemptions
+                .filter((r) => r.promotion_type.startsWith("general_"))
+                .slice(0, 20)
+                .map((r) => {
+                  const client = clients.find((c) => c.id === r.client_id);
+                  const isExpired =
+                    r.expires_at && new Date(r.expires_at).getTime() < Date.now();
+                  return (
+                    <div key={r.id} className="promo-card">
+                      <div className="promo-header">
+                        <span className="promo-phone">{client?.phone || "Client"}</span>
+                        <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                          {r.expires_at &&
+                            `${isExpired ? "Expired" : "Expires"} ${new Date(
+                              r.expires_at
+                            ).toLocaleDateString()}`}
+                        </span>
+                      </div>
+                      <div style={{ marginTop: 6 }}>
+                        <span className="code-pill">{r.code}</span>
+                      </div>
+                      <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
+                        {r.offer_text}
+                      </p>
+                      <div className="promo-actions">
+                        {r.redeemed_at ? (
+                          <span
+                            className="rating-badge rating-good"
+                            style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+                          >
+                            <CheckCircle2 size={13} /> Redeemed
+                          </span>
+                        ) : isExpired ? (
+                          <span className="rating-badge rating-bad">Expired</span>
+                        ) : (
+                          <button
+                            className="btn btn-primary"
+                            onClick={() => markRedeemed(r)}
+                          >
+                            Mark redeemed
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
