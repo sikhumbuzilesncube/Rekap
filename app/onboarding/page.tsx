@@ -53,15 +53,22 @@ export default function OnboardingPage() {
     }
 
     const code = makeRestaurantCode(name);
+    const now = new Date();
+    const trialExpires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
     const { error: insertError } = await supabase.from("merchants").insert({
       user_id: session.session.user.id,
       name: name.trim(),
       phone: phone.trim(),
       address: address.trim(),
-      plan: "starter",
-      credits_remaining: 300,
+      plan: "trial",
+      credits_remaining: 30,
+      credits_reset_at: null,
       code,
+      trial_started_at: now.toISOString(),
+      trial_expires_at: trialExpires.toISOString(),
+      trial_used: true,
+      account_status: "trial",
     });
 
     if (insertError) {
@@ -88,8 +95,8 @@ export default function OnboardingPage() {
         <div className="auth-card">
           <h1 className="auth-title">Restaurant created 🎉</h1>
           <p className="auth-sub">
-            Share this <strong>Restaurant Code</strong> with your cashiers. They will enter it
-            together with their 4-digit PIN at the till.
+            You have <strong>30 free credits for 24 hours</strong>. Share this Restaurant Code with
+            your cashiers so they can sign in at the till.
           </p>
           <div
             style={{
@@ -122,7 +129,7 @@ export default function OnboardingPage() {
       <div className="auth-card">
         <h1 className="auth-title">Set up your restaurant</h1>
         <p className="auth-sub">
-          This is how your customers will see you in messages.
+          You'll get 30 free credits for 24 hours to try Rekap. No card needed.
         </p>
 
         {error && <div className="alert alert-error">{error}</div>}
@@ -160,7 +167,7 @@ export default function OnboardingPage() {
             />
           </div>
           <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
-            {loading ? "Creating..." : "Create restaurant"}
+            {loading ? "Creating..." : "Create restaurant & start 24h trial"}
           </button>
         </form>
       </div>
