@@ -13,6 +13,8 @@ import {
   LogOut,
   UserPlus,
   Inbox,
+  Coins,
+  Clock,
 } from "lucide-react";
 
 type ClientRow = {
@@ -23,11 +25,34 @@ type ClientRow = {
   created_at: string;
 };
 
+function planLimit(p: string) {
+  if (p === "growth") return 800;
+  if (p === "pro") return 1800;
+  if (p === "starter") return 300;
+  if (p === "trial") return 30;
+  return 300;
+}
+
+function formatCountdown(ms: number) {
+  if (ms <= 0) return "0h 00m 00s";
+  const totalSec = Math.floor(ms / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [merchantId, setMerchantId] = useState<string | null>(null);
   const [restaurantName, setRestaurantName] = useState("");
   const [restaurantCode, setRestaurantCode] = useState("");
+  const [plan, setPlan] = useState("trial");
+  const [accountStatus, setAccountStatus] = useState("active");
+  const [credits, setCredits] = useState(0);
+  const [creditsResetAt, setCreditsResetAt] = useState<string | null>(null);
+  const [trialExpiresAt, setTrialExpiresAt] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [stats, setStats] = useState({
@@ -80,6 +105,25 @@ export default function DashboardPage() {
     });
   }
 
+  async function refreshMerchant() {
+    const { data: session } = await supabase.auth.getSession();
+    if (!session.session) return;
+    const { data: merchant } = await supabase
+      .from("merchants")
+      .select(
+        "id, name, code, plan, account_status, credits_remaining, credits_reset_at, trial_expires_at"
+      )
+      .eq("user_id", session.session.user.id)
+      .maybeSingle();
+
+    if (!merchant) return;
+    setPlan(merchant.plan || "trial");
+    setAccountStatus(merchant.account_status || "active");
+    setCredits(merchant.credits_remaining ?? 0);
+    setCreditsResetAt(merchant.credits_reset_at || null);
+    setTrialExpiresAt(merchant.trial_expires_at || null);
+  }
+
   useEffect(() => {
     async function init() {
       const { data: session } = await supabase.auth.getSession();
@@ -89,21 +133,41 @@ export default function DashboardPage() {
       }
       const { data: merchant } = await supabase
         .from("merchants")
-        .select("id, name, code")
+        .select(
+          "id, name, code, plan, account_status, credits_remaining, credits_reset_at, trial_expires_at"
+        )
         .eq("user_id", session.session.user.id)
         .maybeSingle();
+
       if (!merchant) {
         router.push("/onboarding");
         return;
       }
+
       setMerchantId(merchant.id);
       setRestaurantName(merchant.name);
       setRestaurantCode(merchant.code || "");
+      setPlan(merchant.plan || "trial");
+      setAccountStatus(merchant.account_status || "active");
+      setCredits(merchant.credits_remaining ?? 0);
+      setCreditsResetAt(merchant.credits_reset_at || null);
+      setTrialExpiresAt(merchant.trial_expires_at || null);
+
       await loadData(merchant.id);
       setLoading(false);
     }
     init();
   }, [router]);
+
+  // Tick countdown every second + refresh merchant every 60s
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    const refresh = setInterval(() => refreshMerchant(), 60000);
+    return () => {
+      clearInterval(tick);
+      clearInterval(refresh);
+    };
+  }, []);
 
   async function handleLogout() {
     await supabase.auth.signOut();
@@ -139,6 +203,21 @@ export default function DashboardPage() {
       </div>
     );
   }
+
+  const totalCredits = planLimit(plan);
+  const percentUsed = Math.min(
+    100,
+    Math.round(((totalCredits - credits) / totalCredits) * 100)
+  );
+  const low = credits / totalCredits <= 0.2;
+  const critical = credits / totalCredits <= 0.05;
+
+  const trialMsLeft = trialExpiresAt
+    ? new Date(trialExpiresAt).getTime() - now
+    : 0;
+  const isTrial = plan === "trial" || accountStatus === "trial";
+  const trialExpired = isTrial && (trialMsLeft <= 0 || credits <= 0);
+  const outOfCredits = credits <= 0;
 
   return (
     <div className="dash-shell">
@@ -178,6 +257,112 @@ export default function DashboardPage() {
           <button className="btn btn-outline" onClick={handleLogout}>
             <LogOut size={16} /> Logout
           </button>
+        </div>
+      </div>
+
+      {/* TRIAL BANNER OR PAID PLAN STATUS */}
+      {isTrial ? (
+        trialExpired ? (
+          <div className="trial-banner trial-expired">
+            <div className="trial-banner-top">
+              <span className="trial-title">
+                <Clock size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
+                Your 24-hour trial has ended
+              </span>
+            </div>
+            <div className="trial-sub">
+              Messages are paused. Choose a plan to keep capturing customers and sending surveys.
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <Link href="/pricing" className="btn btn-primary">
+                Choose a plan
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="trial-banner">
+            <div className="trial-banner-top">
+              <span className="trial-title">
+                <Clock size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
+                Free trial · 30 credits for 24 hours
+              </span>
+              <span className="trial-countdown">
+                {formatCountdown(trialMsLeft)}
+              </span>
+            </div>
+            <div className="trial-sub">
+              All features are unlocked during your trial. When it ends, choose a plan to continue.
+            </div>
+            <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <Link href="/pricing" className="btn btn-outline">
+                View plans
+              </Link>
+            </div>
+          </div>
+        )
+      ) : outOfCredits ? (
+        <div className="trial-banner trial-expired">
+          <div className="trial-banner-top">
+            <span className="trial-title">
+              <Coins size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
+              Out of credits
+            </span>
+          </div>
+          <div className="trial-sub">
+            All outbound messages are paused. Top up credits or renew your plan to resume.
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <Link href="/pricing" className="btn btn-primary">
+              Top up / Renew
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {/* CREDIT BAR */}
+      <div className="credit-bar">
+        <div className="credit-bar-top">
+          <span
+            className="credit-bar-title"
+            style={{ display: "flex", alignItems: "center", gap: 6 }}
+          >
+            <Coins size={16} color="var(--accent)" /> Message credits
+          </span>
+          <span className="credit-bar-sub">
+            {credits} / {totalCredits} remaining · Plan: {plan}
+          </span>
+        </div>
+        <div className="credit-progress">
+          <div
+            className={`credit-progress-fill ${low ? "low" : ""}`}
+            style={{ width: `${percentUsed}%` }}
+          />
+        </div>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            fontSize: 12,
+            color: "var(--muted)",
+            marginTop: 8,
+          }}
+        >
+          <span>
+            {outOfCredits
+              ? "0 credits — top up or renew to send messages"
+              : critical
+              ? "Almost out of credits"
+              : low
+              ? "Low balance — top up soon"
+              : `${percentUsed}% used`}
+          </span>
+          <span>
+            {isTrial
+              ? "Trial credits"
+              : creditsResetAt
+              ? `Resets ${new Date(creditsResetAt).toLocaleDateString()}`
+              : ""}
+          </span>
         </div>
       </div>
 
