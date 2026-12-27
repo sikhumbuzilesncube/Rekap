@@ -14,7 +14,6 @@ import {
   UserPlus,
   Inbox,
   Coins,
-  Clock,
 } from "lucide-react";
 
 type ClientRow = {
@@ -33,15 +32,6 @@ function planLimit(p: string) {
   return 300;
 }
 
-function formatCountdown(ms: number) {
-  if (ms <= 0) return "0h 00m 00s";
-  const totalSec = Math.floor(ms / 1000);
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  return `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
-}
-
 export default function DashboardPage() {
   const router = useRouter();
   const [merchantId, setMerchantId] = useState<string | null>(null);
@@ -51,8 +41,6 @@ export default function DashboardPage() {
   const [accountStatus, setAccountStatus] = useState("active");
   const [credits, setCredits] = useState(0);
   const [creditsResetAt, setCreditsResetAt] = useState<string | null>(null);
-  const [trialExpiresAt, setTrialExpiresAt] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [stats, setStats] = useState({
@@ -110,9 +98,7 @@ export default function DashboardPage() {
     if (!session.session) return;
     const { data: merchant } = await supabase
       .from("merchants")
-      .select(
-        "id, name, code, plan, account_status, credits_remaining, credits_reset_at, trial_expires_at"
-      )
+      .select("plan, account_status, credits_remaining, credits_reset_at")
       .eq("user_id", session.session.user.id)
       .maybeSingle();
 
@@ -121,7 +107,6 @@ export default function DashboardPage() {
     setAccountStatus(merchant.account_status || "active");
     setCredits(merchant.credits_remaining ?? 0);
     setCreditsResetAt(merchant.credits_reset_at || null);
-    setTrialExpiresAt(merchant.trial_expires_at || null);
   }
 
   useEffect(() => {
@@ -133,9 +118,7 @@ export default function DashboardPage() {
       }
       const { data: merchant } = await supabase
         .from("merchants")
-        .select(
-          "id, name, code, plan, account_status, credits_remaining, credits_reset_at, trial_expires_at"
-        )
+        .select("id, name, code, plan, account_status, credits_remaining, credits_reset_at")
         .eq("user_id", session.session.user.id)
         .maybeSingle();
 
@@ -151,7 +134,6 @@ export default function DashboardPage() {
       setAccountStatus(merchant.account_status || "active");
       setCredits(merchant.credits_remaining ?? 0);
       setCreditsResetAt(merchant.credits_reset_at || null);
-      setTrialExpiresAt(merchant.trial_expires_at || null);
 
       await loadData(merchant.id);
       setLoading(false);
@@ -159,14 +141,9 @@ export default function DashboardPage() {
     init();
   }, [router]);
 
-  // Tick countdown every second + refresh merchant every 60s
   useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 1000);
     const refresh = setInterval(() => refreshMerchant(), 60000);
-    return () => {
-      clearInterval(tick);
-      clearInterval(refresh);
-    };
+    return () => clearInterval(refresh);
   }, []);
 
   async function handleLogout() {
@@ -211,13 +188,8 @@ export default function DashboardPage() {
   );
   const low = credits / totalCredits <= 0.2;
   const critical = credits / totalCredits <= 0.05;
-
-  const trialMsLeft = trialExpiresAt
-    ? new Date(trialExpiresAt).getTime() - now
-    : 0;
-  const isTrial = plan === "trial" || accountStatus === "trial";
-  const trialExpired = isTrial && (trialMsLeft <= 0 || credits <= 0);
   const outOfCredits = credits <= 0;
+  const isTrial = plan === "trial" || accountStatus === "trial";
 
   return (
     <div className="dash-shell">
@@ -260,47 +232,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* TRIAL BANNER OR PAID PLAN STATUS */}
-      {isTrial ? (
-        trialExpired ? (
-          <div className="trial-banner trial-expired">
-            <div className="trial-banner-top">
-              <span className="trial-title">
-                <Clock size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
-                Your 24-hour trial has ended
-              </span>
-            </div>
-            <div className="trial-sub">
-              Messages are paused. Choose a plan to keep capturing customers and sending surveys.
-            </div>
-            <div style={{ marginTop: 12 }}>
-              <Link href="/pricing" className="btn btn-primary">
-                Choose a plan
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <div className="trial-banner">
-            <div className="trial-banner-top">
-              <span className="trial-title">
-                <Clock size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
-                Free trial · 30 credits for 24 hours
-              </span>
-              <span className="trial-countdown">
-                {formatCountdown(trialMsLeft)}
-              </span>
-            </div>
-            <div className="trial-sub">
-              All features are unlocked during your trial. When it ends, choose a plan to continue.
-            </div>
-            <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Link href="/pricing" className="btn btn-outline">
-                View plans
-              </Link>
-            </div>
-          </div>
-        )
-      ) : outOfCredits ? (
+      {/* PAUSED / OUT-OF-CREDITS BANNER */}
+      {outOfCredits ? (
         <div className="trial-banner trial-expired">
           <div className="trial-banner-top">
             <span className="trial-title">
@@ -309,11 +242,26 @@ export default function DashboardPage() {
             </span>
           </div>
           <div className="trial-sub">
-            All outbound messages are paused. Top up credits or renew your plan to resume.
+            All outbound messages are paused. Choose a plan or top up to keep capturing customers
+            and sending surveys.
           </div>
           <div style={{ marginTop: 12 }}>
             <Link href="/pricing" className="btn btn-primary">
-              Top up / Renew
+              Choose a plan
+            </Link>
+          </div>
+        </div>
+      ) : isTrial ? (
+        <div className="trial-banner">
+          <div className="trial-banner-top">
+            <span className="trial-title">Free trial · 30 credits</span>
+          </div>
+          <div className="trial-sub">
+            All features are unlocked during your trial. Choose a plan when you're ready to scale.
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <Link href="/pricing" className="btn btn-outline">
+              View plans
             </Link>
           </div>
         </div>
