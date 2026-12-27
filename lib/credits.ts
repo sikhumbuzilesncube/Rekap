@@ -1,6 +1,6 @@
 import { supabase } from "./supabase";
 
-export type BlockReason = "no_credits" | "trial_expired" | "suspended" | "not_found";
+export type BlockReason = "no_credits" | "suspended" | "not_found";
 
 export type CreditCheck =
   | { allowed: true; credits: number; merchantId: string }
@@ -9,18 +9,12 @@ export type CreditCheck =
 export async function canSendMessage(merchantId: string): Promise<CreditCheck> {
   const { data: m } = await supabase
     .from("merchants")
-    .select("id, plan, account_status, credits_remaining, trial_expires_at")
+    .select("id, account_status, credits_remaining")
     .eq("id", merchantId)
     .maybeSingle();
 
   if (!m) return { allowed: false, reason: "not_found" };
   if (m.account_status === "suspended") return { allowed: false, reason: "suspended" };
-
-  const isTrial = m.plan === "trial" || m.account_status === "trial";
-  if (isTrial && m.trial_expires_at) {
-    const expired = new Date(m.trial_expires_at).getTime() < Date.now();
-    if (expired) return { allowed: false, reason: "trial_expired" };
-  }
 
   const credits = m.credits_remaining ?? 0;
   if (credits <= 0) return { allowed: false, reason: "no_credits" };
@@ -46,10 +40,8 @@ export async function deductOneCredit(merchantId: string) {
 }
 
 export function blockedMessage(reason: BlockReason): string {
-  if (reason === "trial_expired")
-    return "Your 24-hour trial has ended. Choose a plan to continue sending messages.";
   if (reason === "no_credits")
-    return "You are out of message credits. Top up or renew your plan to continue.";
+    return "You are out of message credits. Choose a plan or top up to continue.";
   if (reason === "suspended")
     return "Your account is suspended. Contact support or renew to reactivate.";
   return "Unable to send messages right now.";
