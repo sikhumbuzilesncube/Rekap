@@ -6,7 +6,16 @@ import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { COUNTRIES, buildPhone } from "../../lib/phone";
 import { canSendMessage, deductOneCredit, blockedMessage } from "../../lib/credits";
-import { Phone, CheckCircle2, UserPlus, LogOut, User, Ticket, AlertTriangle } from "lucide-react";
+import {
+  Phone,
+  CheckCircle2,
+  UserPlus,
+  LogOut,
+  User,
+  Ticket,
+  AlertTriangle,
+  Image as ImageIcon,
+} from "lucide-react";
 
 type RecentClient = {
   id: string;
@@ -21,9 +30,15 @@ type CashierSession = {
   merchant_id: string;
 };
 
+type MerchantBrand = {
+  name: string;
+  logo_url: string | null;
+};
+
 export default function CashierPage() {
   const router = useRouter();
   const [cashier, setCashier] = useState<CashierSession | null>(null);
+  const [brand, setBrand] = useState<MerchantBrand>({ name: "Rekap", logo_url: null });
   const [checking, setChecking] = useState(true);
 
   const [dial, setDial] = useState("+263");
@@ -42,6 +57,17 @@ export default function CashierPage() {
       .order("created_at", { ascending: false })
       .limit(5);
     if (data) setRecent(data);
+  }
+
+  async function loadBrand(mid: string) {
+    const { data } = await supabase
+      .from("merchants")
+      .select("name, logo_url")
+      .eq("id", mid)
+      .maybeSingle();
+    if (data) {
+      setBrand({ name: data.name || "Rekap", logo_url: data.logo_url || null });
+    }
   }
 
   async function checkCredits(mid: string) {
@@ -67,9 +93,11 @@ export default function CashierPage() {
           return;
         }
         setCashier(parsed);
-        Promise.all([loadRecent(parsed.merchant_id), checkCredits(parsed.merchant_id)]).then(() =>
-          setChecking(false)
-        );
+        Promise.all([
+          loadRecent(parsed.merchant_id),
+          loadBrand(parsed.merchant_id),
+          checkCredits(parsed.merchant_id),
+        ]).then(() => setChecking(false));
       } catch {
         router.push("/cashier-login");
       }
@@ -188,25 +216,38 @@ export default function CashierPage() {
 
   return (
     <div className="cashier-shell">
-      <div className="cashier-top">
-        <Link
-          href="/redeem"
-          className="btn btn-outline"
-          style={{ padding: "6px 12px", fontSize: 13 }}
-        >
-          <Ticket size={15} /> Redeem
-        </Link>
-        <span className="cashier-title">Rekap · Cashier</span>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="btn btn-outline"
-          style={{ padding: "6px 12px", fontSize: 13 }}
-        >
-          <LogOut size={15} /> Logout
-        </button>
+      {/* BRAND HEADER */}
+      <div className="cashier-header">
+        <div className="cashier-brand">
+          <div className="cashier-logo">
+            {brand.logo_url ? (
+              <img src={brand.logo_url} alt={brand.name} />
+            ) : (
+              <ImageIcon size={18} color="var(--muted)" />
+            )}
+          </div>
+          <div className="cashier-brand-text">
+            <div className="cashier-brand-name">{brand.name}</div>
+            <div className="cashier-brand-sub">Rekap Cashier</div>
+          </div>
+        </div>
+
+        <div className="cashier-top-actions">
+          <Link href="/redeem" className="cashier-icon-btn" title="Redeem a customer code">
+            <Ticket size={14} /> Redeem
+          </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="cashier-icon-btn"
+            title="Logout"
+          >
+            <LogOut size={14} /> Logout
+          </button>
+        </div>
       </div>
 
+      {/* SESSION BAR */}
       {cashier && (
         <div className="cashier-session-bar">
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -219,13 +260,16 @@ export default function CashierPage() {
             className="btn btn-outline"
             style={{ padding: "4px 10px", fontSize: 12 }}
           >
-            <LogOut size={13} /> Switch
+            Switch
           </button>
         </div>
       )}
 
       {blocked && (
-        <div className="alert alert-error" style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+        <div
+          className="alert alert-error"
+          style={{ display: "flex", gap: 8, alignItems: "flex-start" }}
+        >
           <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
             <strong>Messages paused</strong>
@@ -243,6 +287,7 @@ export default function CashierPage() {
         </div>
       )}
 
+      {/* CAPTURE CARD */}
       <form onSubmit={handleCapture} className="cashier-card">
         <label className="field-label" htmlFor="phone">
           Customer phone number
@@ -255,7 +300,7 @@ export default function CashierPage() {
             onChange={(e) => setDial(e.target.value)}
             disabled={loading || !!blocked}
             className="text-input"
-            style={{ width: 124, paddingLeft: 10, paddingRight: 6, flexShrink: 0 }}
+            style={{ width: 118, paddingLeft: 10, paddingRight: 6, flexShrink: 0 }}
           >
             {COUNTRIES.map((c) => (
               <option key={c.code} value={c.dial}>
@@ -309,6 +354,7 @@ export default function CashierPage() {
         </button>
       </form>
 
+      {/* RECENT CAPTURES */}
       <div className="cashier-card">
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
           <UserPlus size={18} color="var(--accent)" /> Recent captures
@@ -322,7 +368,9 @@ export default function CashierPage() {
             {recent.map((c) => (
               <li key={c.id} className="recent-item">
                 <span className="recent-phone">{c.phone}</span>
-                <span className="recent-meta">{c.visit_count} visit{c.visit_count > 1 ? "s" : ""}</span>
+                <span className="recent-meta">
+                  {c.visit_count} visit{c.visit_count > 1 ? "s" : ""}
+                </span>
               </li>
             ))}
           </ul>
