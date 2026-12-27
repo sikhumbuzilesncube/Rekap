@@ -53,8 +53,6 @@ export default function OnboardingPage() {
     }
 
     const code = makeRestaurantCode(name);
-    const now = new Date();
-    const trialExpires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
     const { error: insertError } = await supabase.from("merchants").insert({
       user_id: session.session.user.id,
@@ -65,8 +63,8 @@ export default function OnboardingPage() {
       credits_remaining: 30,
       credits_reset_at: null,
       code,
-      trial_started_at: now.toISOString(),
-      trial_expires_at: trialExpires.toISOString(),
+      trial_started_at: new Date().toISOString(),
+      trial_expires_at: null,
       trial_used: true,
       account_status: "trial",
     });
@@ -95,7 +93,7 @@ export default function OnboardingPage() {
         <div className="auth-card">
           <h1 className="auth-title">Restaurant created 🎉</h1>
           <p className="auth-sub">
-            You have <strong>30 free credits for 24 hours</strong>. Share this Restaurant Code with
+            You have <strong>30 free credits</strong> to try Rekap. Share this Restaurant Code with
             your cashiers so they can sign in at the till.
           </p>
           <div
@@ -129,7 +127,7 @@ export default function OnboardingPage() {
       <div className="auth-card">
         <h1 className="auth-title">Set up your restaurant</h1>
         <p className="auth-sub">
-          You'll get 30 free credits for 24 hours to try Rekap. No card needed.
+          You'll get 30 free credits to try Rekap. No card needed.
         </p>
 
         {error && <div className="alert alert-error">{error}</div>}
@@ -167,7 +165,7 @@ export default function OnboardingPage() {
             />
           </div>
           <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
-            {loading ? "Creating..." : "Create restaurant & start 24h trial"}
+            {loading ? "Creating..." : "Create restaurant & start free trial"}
           </button>
         </form>
       </div>
