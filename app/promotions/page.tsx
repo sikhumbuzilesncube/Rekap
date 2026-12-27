@@ -85,7 +85,11 @@ export default function PromotionsPage() {
 
   async function checkCredits(mid: string) {
     const res = await canSendMessage(mid);
-    setBlocked(res.allowed ? null : blockedMessage(res.reason));
+    if (res.allowed === false && "reason" in res) {
+      setBlocked(blockedMessage(res.reason));
+    } else {
+      setBlocked(null);
+    }
   }
 
   async function loadData(mid: string, name: string) {
@@ -197,7 +201,7 @@ export default function PromotionsPage() {
     if (!merchantId || tab === "general") return;
 
     const check = await canSendMessage(merchantId);
-    if (!check.allowed) {
+    if (check.allowed === false && "reason" in check) {
       setBlocked(blockedMessage(check.reason));
       return;
     }
@@ -243,7 +247,7 @@ export default function PromotionsPage() {
 
     for (const client of pending) {
       const check = await canSendMessage(merchantId);
-      if (!check.allowed) {
+      if (check.allowed === false && "reason" in check) {
         setBlocked(blockedMessage(check.reason));
         break;
       }
@@ -310,7 +314,7 @@ export default function PromotionsPage() {
 
     for (const client of audience) {
       const check = await canSendMessage(merchantId);
-      if (!check.allowed) {
+      if (check.allowed === false && "reason" in check) {
         setBlocked(blockedMessage(check.reason));
         stoppedForCredits = true;
         break;
@@ -680,7 +684,6 @@ export default function PromotionsPage() {
             typing needed.
           </p>
 
-          {/* Recent general codes */}
           {redemptions.filter((r) => r.promotion_type.startsWith("general_")).length > 0 && (
             <div style={{ marginTop: 20 }}>
               <div className="field-label">Recent general promo codes</div>
