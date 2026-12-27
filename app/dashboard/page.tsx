@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
+import { downloadSummary } from "../../lib/summary";
 import {
   Users,
   Phone,
@@ -13,6 +14,8 @@ import {
   UserPlus,
   Inbox,
   Coins,
+  Download,
+  Camera,
 } from "lucide-react";
 
 type ClientRow = {
@@ -33,8 +36,14 @@ function planLimit(p: string) {
 
 export default function DashboardPage() {
   const router = useRouter();
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
+  const [merchantId, setMerchantId] = useState<string | null>(null);
   const [restaurantName, setRestaurantName] = useState("");
   const [restaurantCode, setRestaurantCode] = useState("");
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+
   const [plan, setPlan] = useState("trial");
   const [accountStatus, setAccountStatus] = useState("active");
   const [credits, setCredits] = useState(0);
@@ -49,6 +58,7 @@ export default function DashboardPage() {
     responses: 0,
     avgRating: 0,
   });
+  const [downloading, setDownloading] = useState<string | null>(null);
 
   async function loadData(mid: string) {
     const { data: clientData } = await supabase
@@ -96,7 +106,7 @@ export default function DashboardPage() {
     if (!session.session) return;
     const { data: merchant } = await supabase
       .from("merchants")
-      .select("plan, account_status, credits_remaining, credits_reset_at")
+      .select("plan, account_status, credits_remaining, credits_reset_at, logo_url")
       .eq("user_id", session.session.user.id)
       .maybeSingle();
 
@@ -105,6 +115,7 @@ export default function DashboardPage() {
     setAccountStatus(merchant.account_status || "active");
     setCredits(merchant.credits_remaining ?? 0);
     setCreditsResetAt(merchant.credits_reset_at || null);
+    setLogoUrl(merchant.logo_url || null);
   }
 
   useEffect(() => {
@@ -116,7 +127,9 @@ export default function DashboardPage() {
       }
       const { data: merchant } = await supabase
         .from("merchants")
-        .select("id, name, code, plan, account_status, credits_remaining, credits_reset_at")
+        .select(
+          "id, name, code, plan, account_status, credits_remaining, credits_reset_at, logo_url"
+        )
         .eq("user_id", session.session.user.id)
         .maybeSingle();
 
@@ -125,8 +138,10 @@ export default function DashboardPage() {
         return;
       }
 
+      setMerchantId(merchant.id);
       setRestaurantName(merchant.name);
       setRestaurantCode(merchant.code || "");
+      setLogoUrl(merchant.logo_url || null);
       setPlan(merchant.plan || "trial");
       setAccountStatus(merchant.account_status || "active");
       setCredits(merchant.credits_remaining ?? 0);
@@ -146,6 +161,61 @@ export default function DashboardPage() {
   async function handleLogout() {
     await supabase.auth.signOut();
     router.push("/login");
+  }
+
+  async function handleLogoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !merchantId) return;
+
+    if (!file.type.startsWith("image/")) {
+      alert("Please choose an image file.");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      alert("Logo must be smaller than 2MB.");
+      return;
+    }
+
+    setUploadingLogo(true);
+    try {
+      const ext = file.name.split(".").pop() || "png";
+      const path = `${merchantId}/logo-${Date.now()}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("logos")
+        .upload(path, file, { upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      const { data: urlData } = supabase.storage.from("logos").getPublicUrl(path);
+      const publicUrl = urlData.publicUrl;
+
+      const { error: updateError } = await supabase
+        .from("merchants")
+        .update({ logo_url: publicUrl })
+        .eq("id", merchantId);
+
+      if (updateError) throw updateError;
+
+      setLogoUrl(publicUrl);
+    } catch (err: any) {
+      alert(err?.message || "Logo upload failed.");
+    } finally {
+      setUploadingLogo(false);
+      if (logoInputRef.current) logoInputRef.current.value = "";
+    }
+  }
+
+  async function handleDownload(period: "weekly" | "monthly") {
+    if (!merchantId) return;
+    setDownloading(period);
+    try {
+      await downloadSummary(merchantId, restaurantName, period);
+    } catch (err: any) {
+      alert(err?.message || "Download failed.");
+    } finally {
+      setDownloading(null);
+    }
   }
 
   function statusTag(c: ClientRow) {
@@ -184,35 +254,63 @@ export default function DashboardPage() {
     Math.round(((totalCredits - credits) / totalCredits) * 100)
   );
   const low = credits / totalCredits <= 0.2;
-  const critical = credits / totalCredits <= 0.05;
   const outOfCredits = credits <= 0;
   const isTrial = plan === "trial" || accountStatus === "trial";
 
   return (
     <div className="dash-v2">
-      {/* COMPACT HEADER */}
+      {/* COMPACT HEADER WITH LOGO */}
       <div className="dash-header">
-        <div className="dash-header-left">
-          <div className="dash-header-title">Rekap Dashboard</div>
-          <div className="dash-header-sub">
-            {restaurantName}
-            {restaurantCode && (
-              <>
-                {" · "}Code: <strong>{restaurantCode}</strong>
-              </>
-            )}
+        <div className="dash-header-left" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+          <button
+            type="button"
+            onClick={() => logoInputRef.current?.click()}
+            disabled={uploadingLogo}
+            title="Upload restaurant logo"
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 10,
+              border: "1px solid var(--line)",
+              background: logoUrl ? "transparent" : "var(--bg-subtle)",
+              backgroundImage: logoUrl ? `url(${logoUrl})` : undefined,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+              cursor: "pointer",
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {!logoUrl && <Camera size={18} color="var(--muted)" />}
+          </button>
+          <input
+            ref={logoInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleLogoChange}
+            style={{ display: "none" }}
+          />
+
+          <div style={{ minWidth: 0 }}>
+            <div className="dash-header-title">{restaurantName || "Rekap Dashboard"}</div>
+            <div className="dash-header-sub">
+              {restaurantCode && (
+                <>
+                  Code: <strong>{restaurantCode}</strong>
+                </>
+              )}
+            </div>
           </div>
         </div>
-        <button
-          className="action-pill"
-          onClick={handleLogout}
-          style={{ flexShrink: 0 }}
-        >
+
+        <button className="action-pill" onClick={handleLogout} style={{ flexShrink: 0 }}>
           <LogOut size={14} /> Logout
         </button>
       </div>
 
-      {/* COMPACT ACTION ROW (no horizontal scroll) */}
+      {/* COMPACT ACTION ROW */}
       <div className="action-row">
         <Link href="/cashier-login" className="action-pill primary">
           <Phone size={14} /> Cashier
@@ -270,6 +368,28 @@ export default function DashboardPage() {
             </Link>
           )}
         </div>
+      </div>
+
+      {/* SUMMARY DOWNLOADS */}
+      <div className="action-row" style={{ marginBottom: 14 }}>
+        <button
+          type="button"
+          className="action-pill"
+          onClick={() => handleDownload("weekly")}
+          disabled={downloading === "weekly"}
+        >
+          <Download size={14} />{" "}
+          {downloading === "weekly" ? "Preparing..." : "Weekly summary"}
+        </button>
+        <button
+          type="button"
+          className="action-pill"
+          onClick={() => handleDownload("monthly")}
+          disabled={downloading === "monthly"}
+        >
+          <Download size={14} />{" "}
+          {downloading === "monthly" ? "Preparing..." : "Monthly summary"}
+        </button>
       </div>
 
       {/* COMPACT STATS */}
