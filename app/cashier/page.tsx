@@ -217,35 +217,44 @@ export default function CashierPage() {
   return (
     <div className="cashier-shell">
       {/* BRAND HEADER */}
-      <div className="cashier-header">
-        <div className="cashier-brand">
-          <div className="cashier-logo">
-            {brand.logo_url ? (
-              <img src={brand.logo_url} alt={brand.name} />
-            ) : (
-              <ImageIcon size={18} color="var(--muted)" />
-            )}
-          </div>
-          <div className="cashier-brand-text">
-            <div className="cashier-brand-name">{brand.name}</div>
-            <div className="cashier-brand-sub">Rekap Cashier</div>
-          </div>
-        </div>
-
-        <div className="cashier-top-actions">
-          <Link href="/redeem" className="cashier-icon-btn" title="Redeem a customer code">
-            <Ticket size={14} /> Redeem
-          </Link>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="cashier-icon-btn"
-            title="Logout"
-          >
-            <LogOut size={14} /> Logout
-          </button>
-        </div>
+<div className="cashier-header">
+  <div className="cashier-brand">
+    <div className="cashier-logo" style={{ width: 36, height: 36 }}>
+      {brand.logo_url ? (
+        <img src={brand.logo_url} alt={brand.name} />
+      ) : (
+        <ImageIcon size={16} color="var(--muted)" />
+      )}
+    </div>
+    <div className="cashier-brand-text">
+      <div className="cashier-brand-name" style={{ fontSize: 15 }}>
+        {brand.name}
       </div>
+      <div className="cashier-brand-sub">Rekap Cashier</div>
+    </div>
+  </div>
+
+  <div className="cashier-top-actions">
+    <Link
+      href="/redeem"
+      className="cashier-icon-btn"
+      style={{ padding: "6px 8px", fontSize: 12 }}
+      title="Redeem a customer code"
+    >
+      <Ticket size={14} /> Redeem
+    </Link>
+    <button
+      type="button"
+      onClick={handleLogout}
+      className="cashier-icon-btn"
+      style={{ padding: "6px 8px", fontSize: 12 }}
+      title="Logout"
+    >
+      <LogOut size={14} />
+    </button>
+  </div>
+</div>
+      
 
       {/* SESSION BAR */}
       {cashier && (
