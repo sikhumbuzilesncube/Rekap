@@ -7,7 +7,6 @@ import { supabase } from "../../lib/supabase";
 import {
   Users,
   Phone,
-  ArrowLeft,
   MessageSquare,
   Gift,
   LogOut,
@@ -34,7 +33,6 @@ function planLimit(p: string) {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [merchantId, setMerchantId] = useState<string | null>(null);
   const [restaurantName, setRestaurantName] = useState("");
   const [restaurantCode, setRestaurantCode] = useState("");
   const [plan, setPlan] = useState("trial");
@@ -127,7 +125,6 @@ export default function DashboardPage() {
         return;
       }
 
-      setMerchantId(merchant.id);
       setRestaurantName(merchant.name);
       setRestaurantCode(merchant.code || "");
       setPlan(merchant.plan || "trial");
@@ -175,7 +172,7 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="dash-shell">
+      <div className="dash-v2">
         <p style={{ color: "var(--muted)" }}>Loading...</p>
       </div>
     );
@@ -192,90 +189,67 @@ export default function DashboardPage() {
   const isTrial = plan === "trial" || accountStatus === "trial";
 
   return (
-    <div className="dash-shell">
-      <div className="dash-top">
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Link href="/" className="btn btn-outline" style={{ padding: "8px 12px" }}>
-            <ArrowLeft size={16} /> Home
-          </Link>
-          <div>
-            <div className="dash-title">Rekap · Dashboard</div>
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>
-              {restaurantName}
-              {restaurantCode && (
-                <>
-                  {" · "}Code: <strong>{restaurantCode}</strong>
-                </>
-              )}
-            </div>
+    <div className="dash-v2">
+      {/* COMPACT HEADER */}
+      <div className="dash-header">
+        <div className="dash-header-left">
+          <div className="dash-header-title">Rekap Dashboard</div>
+          <div className="dash-header-sub">
+            {restaurantName}
+            {restaurantCode && (
+              <>
+                {" · "}Code: <strong>{restaurantCode}</strong>
+              </>
+            )}
           </div>
         </div>
-        <div className="dash-actions">
-          <Link href="/cashiers" className="btn btn-outline">
-            <UserPlus size={16} /> Cashiers
-          </Link>
-          <Link href="/promotions" className="btn btn-outline">
-            <Gift size={16} /> Promotions
-          </Link>
-          <Link href="/surveys" className="btn btn-outline">
-            <MessageSquare size={16} /> Surveys
-          </Link>
-          <Link href="/messages" className="btn btn-outline">
-            <Inbox size={16} /> Messages
-          </Link>
-          <Link href="/cashier-login" className="btn btn-primary">
-            <Phone size={16} /> Cashier Sign-in
-          </Link>
-          <button className="btn btn-outline" onClick={handleLogout}>
-            <LogOut size={16} /> Logout
-          </button>
-        </div>
+        <button
+          className="action-pill"
+          onClick={handleLogout}
+          style={{ flexShrink: 0 }}
+        >
+          <LogOut size={14} /> Logout
+        </button>
       </div>
 
-      {outOfCredits ? (
-        <div className="trial-banner trial-expired">
-          <div className="trial-banner-top">
-            <span className="trial-title">
-              <Coins size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
-              Out of credits
-            </span>
-          </div>
-          <div className="trial-sub">
-            All outbound messages are paused. Choose a plan or top up to keep capturing customers
-            and sending surveys.
-          </div>
-          <div style={{ marginTop: 12 }}>
-            <Link href="/pricing" className="btn btn-primary">
-              Choose a plan
-            </Link>
-          </div>
-        </div>
-      ) : isTrial ? (
-        <div className="trial-banner">
-          <div className="trial-banner-top">
-            <span className="trial-title">Free trial · 30 credits</span>
-          </div>
-          <div className="trial-sub">
-            All features are unlocked during your trial. Choose a plan when you're ready to scale.
-          </div>
-          <div style={{ marginTop: 12 }}>
-            <Link href="/pricing" className="btn btn-outline">
-              View plans
-            </Link>
-          </div>
-        </div>
-      ) : null}
+      {/* COMPACT ACTION ROW (no horizontal scroll) */}
+      <div className="action-row">
+        <Link href="/cashier-login" className="action-pill primary">
+          <Phone size={14} /> Cashier
+        </Link>
+        <Link href="/cashiers" className="action-pill">
+          <UserPlus size={14} /> Cashiers
+        </Link>
+        <Link href="/promotions" className="action-pill">
+          <Gift size={14} /> Promotions
+        </Link>
+        <Link href="/surveys" className="action-pill">
+          <MessageSquare size={14} /> Surveys
+        </Link>
+        <Link href="/messages" className="action-pill">
+          <Inbox size={14} /> Messages
+        </Link>
+      </div>
 
-      <div className="credit-bar">
-        <div className="credit-bar-top">
-          <span
-            className="credit-bar-title"
-            style={{ display: "flex", alignItems: "center", gap: 6 }}
-          >
-            <Coins size={16} color="var(--accent)" /> Message credits
+      {/* SLIM PLAN / CREDIT BAR */}
+      <div className={`plan-bar ${outOfCredits ? "exhausted" : isTrial ? "trial" : ""}`}>
+        <div className="plan-row-top">
+          <span className="plan-label">
+            <Coins size={14} color="var(--accent)" />
+            {outOfCredits
+              ? "Out of credits — messages paused"
+              : isTrial
+              ? `Free trial · ${credits} credits left`
+              : `Plan: ${plan} · ${credits} / ${totalCredits} credits`}
           </span>
-          <span className="credit-bar-sub">
-            {credits} / {totalCredits} remaining · Plan: {plan}
+          <span className="plan-meta">
+            {outOfCredits
+              ? "Top up or choose a plan"
+              : isTrial
+              ? "30 free credits"
+              : creditsResetAt
+              ? `Resets ${new Date(creditsResetAt).toLocaleDateString()}`
+              : ""}
           </span>
         </div>
         <div className="credit-progress">
@@ -284,74 +258,59 @@ export default function DashboardPage() {
             style={{ width: `${percentUsed}%` }}
           />
         </div>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            fontSize: 12,
-            color: "var(--muted)",
-            marginTop: 8,
-          }}
-        >
-          <span>
-            {outOfCredits
-              ? "0 credits — top up or renew to send messages"
-              : critical
-              ? "Almost out of credits"
-              : low
-              ? "Low balance — top up soon"
-              : `${percentUsed}% used`}
-          </span>
-          <span>
-            {isTrial
-              ? "Trial credits"
-              : creditsResetAt
-              ? `Resets ${new Date(creditsResetAt).toLocaleDateString()}`
-              : ""}
-          </span>
+        <div className="plan-actions">
+          {(outOfCredits || isTrial || low) && (
+            <Link href="/pricing" className={`action-pill ${outOfCredits ? "primary" : ""}`}>
+              {outOfCredits ? "Choose a plan" : "View plans"}
+            </Link>
+          )}
+          {!outOfCredits && !isTrial && low && (
+            <Link href="/pricing" className="action-pill primary">
+              Top up
+            </Link>
+          )}
         </div>
       </div>
 
-      <div className="sentiment-bar">
+      {/* COMPACT STATS */}
+      <div className="stats-row">
+        <div className="stat-mini">
+          <div className="stat-mini-label">Customers</div>
+          <div className="stat-mini-value">{stats.totalClients}</div>
+        </div>
+        <div className="stat-mini">
+          <div className="stat-mini-label">Visits</div>
+          <div className="stat-mini-value">{stats.totalVisits}</div>
+        </div>
+        <div className="stat-mini">
+          <div className="stat-mini-label">Returning</div>
+          <div className="stat-mini-value">{stats.returning}</div>
+        </div>
+        <div className="stat-mini">
+          <div className="stat-mini-label">Lapsed</div>
+          <div className="stat-mini-value">{stats.lapsed}</div>
+        </div>
+      </div>
+
+      {/* SENTIMENT STRIP */}
+      <div className="sentiment-strip">
         <div>
-          <div style={{ fontSize: 12, color: "var(--muted)" }}>Average sentiment</div>
-          <div className="sentiment-score">
+          <div className="sentiment-strip-label">Average sentiment</div>
+          <div className="sentiment-strip-value">
             {stats.avgRating > 0 ? `${stats.avgRating.toFixed(1)} / 5` : "No ratings yet"}
           </div>
         </div>
-        <div style={{ textAlign: "right", fontSize: 13, color: "var(--muted)" }}>
+        <div className="sentiment-strip-meta">
           {stats.responses} response{stats.responses === 1 ? "" : "s"}
         </div>
       </div>
 
-      <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-label">Customers</div>
-          <div className="stat-value">{stats.totalClients}</div>
-          <div className="stat-sub">Captured base</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Visits</div>
-          <div className="stat-value">{stats.totalVisits}</div>
-          <div className="stat-sub">Logged total</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Returning</div>
-          <div className="stat-value">{stats.returning}</div>
-          <div className="stat-sub">2+ visits</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Lapsed</div>
-          <div className="stat-value">{stats.lapsed}</div>
-          <div className="stat-sub">90+ days away</div>
-        </div>
-      </div>
-
+      {/* CUSTOMER TABLE */}
       <div className="dash-card">
         <div className="dash-card-header">
           <span className="dash-card-title">
             <Users
-              size={18}
+              size={16}
               style={{ verticalAlign: "middle", marginRight: 6, color: "var(--accent)" }}
             />
             Customer Base
@@ -361,16 +320,16 @@ export default function DashboardPage() {
 
         {clients.length === 0 ? (
           <p style={{ fontSize: 14, color: "var(--muted)" }}>
-            No customers yet. Use the Cashier screen to add the first one.
+            No customers yet. Open the Cashier screen to add the first one.
           </p>
         ) : (
-          <div style={{ overflowX: "auto" }}>
+          <div className="table-wrap">
             <table className="client-table">
               <thead>
                 <tr>
                   <th>Phone</th>
                   <th>Visits</th>
-                  <th>Last Visit</th>
+                  <th>Last</th>
                   <th>Status</th>
                 </tr>
               </thead>
