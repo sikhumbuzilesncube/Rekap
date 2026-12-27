@@ -11,10 +11,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Send,
-  Cake,
-  Heart,
-  Sparkles,
-  Megaphone,
+  PenLine,
 } from "lucide-react";
 
 type ClientRow = {
@@ -54,16 +51,51 @@ const OFFER_OPTIONS: { id: OfferType; label: string; phrase: string }[] = [
   { id: "discount_20", label: "20% off", phrase: "20% off your next meal" },
   { id: "discount_30", label: "30% off", phrase: "30% off your next meal" },
   { id: "bogo", label: "Buy 1 Get 1", phrase: "Buy 1 Get 1 on your next visit" },
-  { id: "custom", label: "Custom", phrase: "" },
+  { id: "custom", label: "Custom offer", phrase: "" },
 ];
 
-const GENERAL_IDEAS = [
-  { title: "🎄 Christmas Special", intro: "Merry Christmas from {restaurant}! Celebrate with us this festive season —" },
-  { title: "🔥 Weekend Special", intro: "Weekend Special at {restaurant}! This Saturday & Sunday only —" },
-  { title: "🗓️ Month End Special", intro: "Month End Special at {restaurant}! Treat yourself before month end —" },
-  { title: "🍟 Fresh Chips Special", intro: "Fresh Chips Special at {restaurant}! Hot, crispy chips this week only —" },
-  { title: "🍔 Buy 1 Get 1", intro: "Buy 1 Get 1 at {restaurant}! Available today and tomorrow —" },
-  { title: "🎓 Students Special", intro: "Students Special at {restaurant}! Show your student card to enjoy —" },
+type CampaignIdea = {
+  id: string;
+  title: string;
+  intro: string; // uses {restaurant} placeholder
+};
+
+const GENERAL_IDEAS: CampaignIdea[] = [
+  {
+    id: "christmas",
+    title: "🎄 Christmas Special",
+    intro: "Merry Christmas from {restaurant}! Celebrate with us this festive season —",
+  },
+  {
+    id: "weekend",
+    title: "🔥 Weekend Special",
+    intro: "Weekend Special at {restaurant}! This Saturday & Sunday only —",
+  },
+  {
+    id: "monthend",
+    title: "🗓️ Month End Special",
+    intro: "Month End Special at {restaurant}! Treat yourself before month end —",
+  },
+  {
+    id: "chips",
+    title: "🍟 Fresh Chips Special",
+    intro: "Fresh Chips Special at {restaurant}! Hot, crispy chips this week only —",
+  },
+  {
+    id: "bogo",
+    title: "🍔 Buy 1 Get 1",
+    intro: "Buy 1 Get 1 at {restaurant}! Available today and tomorrow —",
+  },
+  {
+    id: "students",
+    title: "🎓 Students Special",
+    intro: "Students Special at {restaurant}! Show your student card to enjoy —",
+  },
+  {
+    id: "custom",
+    title: "✏️ Custom Campaign",
+    intro: "",
+  },
 ];
 
 function makeCode(prefix: string) {
@@ -87,13 +119,14 @@ export default function PromotionsPage() {
   const [bulkWorking, setBulkWorking] = useState(false);
   const [blocked, setBlocked] = useState<string | null>(null);
 
-  // Questionnaire state
+  // Questionnaire state (lifecycle tabs)
   const [offerType, setOfferType] = useState<OfferType>("free_drink");
   const [customOffer, setCustomOffer] = useState("");
   const [validityDays, setValidityDays] = useState(7);
 
   // General campaign state
-  const [generalIdea, setGeneralIdea] = useState(GENERAL_IDEAS[0]);
+  const [generalIdea, setGeneralIdea] = useState<CampaignIdea>(GENERAL_IDEAS[0]);
+  const [customGeneralIntro, setCustomGeneralIntro] = useState("");
   const [generalOfferType, setGeneralOfferType] = useState<OfferType>("free_drink");
   const [generalCustomOffer, setGeneralCustomOffer] = useState("");
   const [generalValidity, setGeneralValidity] = useState(7);
@@ -203,7 +236,17 @@ export default function PromotionsPage() {
     return OFFER_OPTIONS.find((o) => o.id === type)?.phrase || "a special offer";
   }
 
-  // Build the automatic message per tab
+  function resolvedGeneralIntro(): string {
+    if (generalIdea.id === "custom") {
+      const raw = customGeneralIntro.trim();
+      if (!raw) return `Special offer at ${restaurantName}!`;
+      // add trailing separator if missing
+      const cleaned = raw.replaceAll("{restaurant}", restaurantName);
+      return /[—\-:!?]$/.test(cleaned) ? cleaned : `${cleaned} —`;
+    }
+    return generalIdea.intro.replaceAll("{restaurant}", restaurantName);
+  }
+
   function buildMessage(opts: {
     tab: Tab;
     offerPhrase: string;
@@ -214,20 +257,17 @@ export default function PromotionsPage() {
     const { offerPhrase, validityDays, code, generalIntro } = opts;
     const r = restaurantName;
 
-    if (tab === "birthday") {
+    if (opts.tab === "birthday") {
       return `🎂 Happy Birthday from ${r}! Come in for ${offerPhrase}. Valid for ${validityDays} days. Show this code: ${code}`;
     }
-    if (tab === "winback") {
+    if (opts.tab === "winback") {
       return `💌 We miss you at ${r}! Come back and enjoy ${offerPhrase}. Valid for ${validityDays} days. Show this code: ${code}`;
     }
-    if (tab === "welcome") {
+    if (opts.tab === "welcome") {
       return `🆕 Welcome to ${r}! Thanks for visiting us. Enjoy ${offerPhrase} — valid for ${validityDays} days. Show this code: ${code}`;
     }
     // general
-    const intro = (generalIntro || `Special offer at ${r}!`).replaceAll(
-      "{restaurant}",
-      r
-    );
+    const intro = generalIntro || `Special offer at ${r}!`;
     return `${intro} enjoy ${offerPhrase}. Valid for ${validityDays} days. Show this code: ${code}`;
   }
 
@@ -349,6 +389,11 @@ export default function PromotionsPage() {
     const audience = getAudienceClients();
     if (audience.length === 0) return;
 
+    if (generalIdea.id === "custom" && !customGeneralIntro.trim()) {
+      setGeneralDone(null);
+      return;
+    }
+
     setGeneralSending(true);
     setGeneralDone(null);
 
@@ -356,6 +401,7 @@ export default function PromotionsPage() {
     const expiresAt = new Date(
       Date.now() + generalValidity * 24 * 60 * 60 * 1000
     ).toISOString();
+    const intro = resolvedGeneralIntro();
 
     let sent = 0;
     let stopped = false;
@@ -374,7 +420,7 @@ export default function PromotionsPage() {
         offerPhrase: phraseFor(generalOfferType, generalCustomOffer),
         validityDays: generalValidity,
         code,
-        generalIntro: generalIdea.intro,
+        generalIntro: intro,
       });
 
       await supabase.from("redemptions").insert({
@@ -401,7 +447,7 @@ export default function PromotionsPage() {
     setGeneralDone(
       stopped
         ? `Sent to ${sent} customer${sent === 1 ? "" : "s"}, then paused — out of credits.`
-        : `Sent "${generalIdea.title}" to ${sent} customer${sent === 1 ? "" : "s"}.`
+        : `Sent to ${sent} customer${sent === 1 ? "" : "s"}.`
     );
     setGeneralSending(false);
     await loadData(merchantId, restaurantName);
@@ -419,23 +465,23 @@ export default function PromotionsPage() {
   const pendingCount = list.filter((c) => !latestRedemption(c.id, tab)).length;
   const audienceCount = getAudienceClients().length;
 
-  const previewMessage = buildMessage({
-    tab: tab === "general" ? "general" : tab,
-    offerPhrase: phraseFor(
-      tab === "general" ? generalOfferType : offerType,
-      tab === "general" ? generalCustomOffer : customOffer
-    ),
-    validityDays: tab === "general" ? generalValidity : validityDays,
-    code: prefix === "PROMO" ? "PROMO-7K2P" : `${prefix}-7K2P`,
-    generalIntro: tab === "general" ? generalIdea.intro : undefined,
-  });
-
   const activeOfferType = tab === "general" ? generalOfferType : offerType;
   const setActiveOfferType = tab === "general" ? setGeneralOfferType : setOfferType;
   const activeCustom = tab === "general" ? generalCustomOffer : customOffer;
   const setActiveCustom = tab === "general" ? setGeneralCustomOffer : setCustomOffer;
   const activeValidity = tab === "general" ? generalValidity : validityDays;
   const setActiveValidity = tab === "general" ? setGeneralValidity : setValidityDays;
+
+  const previewMessage = buildMessage({
+    tab: tab,
+    offerPhrase: phraseFor(activeOfferType, activeCustom),
+    validityDays: activeValidity,
+    code: `${prefix}-7K2P`,
+    generalIntro: tab === "general" ? resolvedGeneralIntro() : undefined,
+  });
+
+  const customIntroMissing =
+    tab === "general" && generalIdea.id === "custom" && !customGeneralIntro.trim();
 
   return (
     <div className="promo-container">
@@ -495,19 +541,38 @@ export default function PromotionsPage() {
       {tab === "general" && (
         <div className="q-card">
           <div className="q-label">Campaign type</div>
-          <div className="q-hint">Pick a ready-made campaign idea.</div>
+          <div className="q-hint">Pick a ready-made campaign idea or write your own.</div>
           <div className="promo-tab-row" style={{ marginBottom: 8 }}>
             {GENERAL_IDEAS.map((idea) => (
               <button
-                key={idea.title}
+                key={idea.id}
                 type="button"
-                className={`promo-tab ${generalIdea.title === idea.title ? "active" : ""}`}
+                className={`promo-tab ${generalIdea.id === idea.id ? "active" : ""}`}
                 onClick={() => setGeneralIdea(idea)}
               >
                 {idea.title}
               </button>
             ))}
           </div>
+
+          {generalIdea.id === "custom" && (
+            <>
+              <div className="q-label" style={{ marginTop: 10 }}>
+                <PenLine size={14} style={{ verticalAlign: "middle", marginRight: 6 }} />
+                Custom campaign intro
+              </div>
+              <div className="q-hint">
+                Write the first sentence. Use {"{restaurant}"} to insert your restaurant name.
+                We'll append the offer, validity, and code automatically.
+              </div>
+              <input
+                className="text-input"
+                placeholder="e.g. Rugby Match Special at {restaurant}! Watch the game with us —"
+                value={customGeneralIntro}
+                onChange={(e) => setCustomGeneralIntro(e.target.value)}
+              />
+            </>
+          )}
         </div>
       )}
 
@@ -561,9 +626,13 @@ export default function PromotionsPage() {
       <div className="q-card">
         <div className="q-label">Generated message</div>
         <div className="q-hint">
-          This is exactly what your customer will receive. Rekap adds a unique code per person.
+          {customIntroMissing
+            ? "Fill the custom campaign intro above to see the preview."
+            : "This is exactly what your customer will receive. Rekap adds a unique code per person."}
         </div>
-        <div className="generated-preview">{previewMessage}</div>
+        <div className="generated-preview" style={{ opacity: customIntroMissing ? 0.4 : 1 }}>
+          {previewMessage}
+        </div>
       </div>
 
       {/* SEND TO WHOM (general only) */}
@@ -597,7 +666,7 @@ export default function PromotionsPage() {
         <div className="q-card">
           <button
             className="btn btn-primary btn-block"
-            disabled={generalSending || audienceCount === 0 || !!blocked}
+            disabled={generalSending || audienceCount === 0 || !!blocked || customIntroMissing}
             onClick={sendGeneralCampaign}
           >
             <Send size={16} />{" "}
