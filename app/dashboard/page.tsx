@@ -261,30 +261,48 @@ export default function DashboardPage() {
     <div className="dash-v2">
       {/* COMPACT HEADER WITH LOGO */}
       <div className="dash-header">
-        <div className="dash-header-left" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-          <button
-            type="button"
-            onClick={() => logoInputRef.current?.click()}
-            disabled={uploadingLogo}
-            title="Upload restaurant logo"
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 10,
-              border: "1px solid var(--line)",
-              background: logoUrl ? "transparent" : "var(--bg-subtle)",
-              backgroundImage: logoUrl ? `url(${logoUrl})` : undefined,
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-              cursor: "pointer",
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            {!logoUrl && <Camera size={18} color="var(--muted)" />}
-          </button>
+        <div
+          className="dash-header-left"
+          style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}
+        >
+          <div style={{ textAlign: "center", flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => logoInputRef.current?.click()}
+              disabled={uploadingLogo}
+              title="Upload restaurant logo"
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 10,
+                border: "1px solid var(--line)",
+                background: "var(--bg-subtle)",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                overflow: "hidden",
+                padding: 4,
+              }}
+            >
+              {logoUrl ? (
+                <img
+                  src={logoUrl}
+                  alt="Restaurant logo"
+                  style={{
+                    maxWidth: "100%",
+                    maxHeight: "100%",
+                    objectFit: "contain",
+                    display: "block",
+                  }}
+                />
+              ) : (
+                <Camera size={18} color="var(--muted)" />
+              )}
+            </button>
+            <div style={{ fontSize: 10, color: "var(--muted)", marginTop: 2 }}>Logo</div>
+          </div>
+
           <input
             ref={logoInputRef}
             type="file"
