@@ -5,7 +5,17 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { canSendMessage, deductOneCredit, blockedMessage } from "../../lib/credits";
-import { ArrowLeft, Gift, CheckCircle2, Megaphone, Send, AlertTriangle } from "lucide-react";
+import {
+  ArrowLeft,
+  Gift,
+  CheckCircle2,
+  AlertTriangle,
+  Send,
+  Cake,
+  Heart,
+  Sparkles,
+  Megaphone,
+} from "lucide-react";
 
 type ClientRow = {
   id: string;
@@ -30,6 +40,32 @@ type Redemption = {
 type Tab = "birthday" | "winback" | "welcome" | "general";
 type Audience = "all" | "returning" | "new" | "lapsed";
 
+type OfferType =
+  | "free_drink"
+  | "free_dessert"
+  | "discount_20"
+  | "discount_30"
+  | "bogo"
+  | "custom";
+
+const OFFER_OPTIONS: { id: OfferType; label: string; phrase: string }[] = [
+  { id: "free_drink", label: "Free drink", phrase: "a free drink on your next visit" },
+  { id: "free_dessert", label: "Free dessert", phrase: "a free dessert on your next visit" },
+  { id: "discount_20", label: "20% off", phrase: "20% off your next meal" },
+  { id: "discount_30", label: "30% off", phrase: "30% off your next meal" },
+  { id: "bogo", label: "Buy 1 Get 1", phrase: "Buy 1 Get 1 on your next visit" },
+  { id: "custom", label: "Custom", phrase: "" },
+];
+
+const GENERAL_IDEAS = [
+  { title: "🎄 Christmas Special", intro: "Merry Christmas from {restaurant}! Celebrate with us this festive season —" },
+  { title: "🔥 Weekend Special", intro: "Weekend Special at {restaurant}! This Saturday & Sunday only —" },
+  { title: "🗓️ Month End Special", intro: "Month End Special at {restaurant}! Treat yourself before month end —" },
+  { title: "🍟 Fresh Chips Special", intro: "Fresh Chips Special at {restaurant}! Hot, crispy chips this week only —" },
+  { title: "🍔 Buy 1 Get 1", intro: "Buy 1 Get 1 at {restaurant}! Available today and tomorrow —" },
+  { title: "🎓 Students Special", intro: "Students Special at {restaurant}! Show your student card to enjoy —" },
+];
+
 function makeCode(prefix: string) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let out = "";
@@ -39,49 +75,31 @@ function makeCode(prefix: string) {
   return `${prefix}-${out}`;
 }
 
-const CAMPAIGN_IDEAS = [
-  { title: "🎄 Christmas Special", text: "🎄 Merry Christmas from {restaurant}! Celebrate with us this festive season — enjoy {offer}. Valid until 26 Dec. Show code: {code}" },
-  { title: "🔥 Weekend Special", text: "🔥 Weekend Special at {restaurant}! This Saturday & Sunday only — enjoy {offer}. Show code: {code}" },
-  { title: "🗓️ Month End Special", text: "🗓️ Month End Special at {restaurant}! Treat yourself before month end — enjoy {offer}. Valid this week only. Show code: {code}" },
-  { title: "🍟 Fresh Chips Special", text: "🍟 Fresh Chips Special at {restaurant}! Hot, crispy chips this week only — enjoy {offer}. Show code: {code}" },
-  { title: "🍔 Buy 1 Get 1", text: "🍔 Buy 1 Get 1 at {restaurant}! Available today and tomorrow — enjoy {offer}. Show code: {code}" },
-  { title: "🎓 Students Special", text: "🎓 Students Special at {restaurant}! Show your student card to enjoy {offer}. Valid until Friday. Show code: {code}" },
-];
-
 export default function PromotionsPage() {
   const router = useRouter();
   const [merchantId, setMerchantId] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("birthday");
+  const [restaurantName, setRestaurantName] = useState("Our Restaurant");
+  const [tab, setTab] = useState<Tab>("welcome");
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [redemptions, setRedemptions] = useState<Redemption[]>([]);
-  const [restaurantName, setRestaurantName] = useState("Our Restaurant");
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [bulkWorking, setBulkWorking] = useState(false);
   const [blocked, setBlocked] = useState<string | null>(null);
 
-  const [templates, setTemplates] = useState<Record<"birthday" | "winback" | "welcome", string>>({
-    birthday:
-      "🎂 Happy Birthday from {restaurant}! Come for a free drink on us. Promotion valid for 7 days. Show code: {code}",
-    winback:
-      "💌 We miss you at {restaurant}! Come back for a free drink on us. Valid for 7 days. Show code: {code}",
-    welcome:
-      "🆕 Welcome to {restaurant}! Thanks for visiting us. Enjoy a free drink on your next visit — valid for 14 days. Show code: {code}",
-  });
+  // Questionnaire state
+  const [offerType, setOfferType] = useState<OfferType>("free_drink");
+  const [customOffer, setCustomOffer] = useState("");
+  const [validityDays, setValidityDays] = useState(7);
 
-  const [campaignTitle, setCampaignTitle] = useState("🎄 Christmas Special");
-  const [campaignOffer, setCampaignOffer] = useState("a free drink on your next visit");
-  const [campaignTemplate, setCampaignTemplate] = useState(
-    "🎄 Merry Christmas from {restaurant}! Celebrate with us this festive season — enjoy {offer}. Valid until 26 Dec. Show code: {code}"
-  );
-  const [campaignAudience, setCampaignAudience] = useState<Audience>("all");
-  const [campaignSending, setCampaignSending] = useState(false);
-  const [campaignDone, setCampaignDone] = useState<string | null>(null);
-
-  function applyCampaignTemplate(idea: { title: string; text: string }) {
-    setCampaignTitle(idea.title);
-    setCampaignTemplate(idea.text.replaceAll("{restaurant}", restaurantName));
-  }
+  // General campaign state
+  const [generalIdea, setGeneralIdea] = useState(GENERAL_IDEAS[0]);
+  const [generalOfferType, setGeneralOfferType] = useState<OfferType>("free_drink");
+  const [generalCustomOffer, setGeneralCustomOffer] = useState("");
+  const [generalValidity, setGeneralValidity] = useState(7);
+  const [generalAudience, setGeneralAudience] = useState<Audience>("all");
+  const [generalSending, setGeneralSending] = useState(false);
+  const [generalDone, setGeneralDone] = useState<string | null>(null);
 
   async function checkCredits(mid: string) {
     const res = await canSendMessage(mid);
@@ -126,9 +144,7 @@ export default function PromotionsPage() {
         return;
       }
       setMerchantId(merchant.id);
-      const finalName = merchant.name || "Our Restaurant";
-      await loadData(merchant.id, finalName);
-      setCampaignTemplate((prev) => prev.replaceAll("{restaurant}", finalName));
+      await loadData(merchant.id, merchant.name);
       await checkCredits(merchant.id);
       setLoading(false);
     }
@@ -140,7 +156,6 @@ export default function PromotionsPage() {
   const birthdayClients = clients.filter(
     (c) => c.dob_month === thisMonth && c.dob_day
   );
-
   const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
   const winbackClients = clients.filter(
     (c) =>
@@ -148,7 +163,6 @@ export default function PromotionsPage() {
       c.last_visit_at &&
       new Date(c.last_visit_at).getTime() < ninetyDaysAgo
   );
-
   const welcomeClients = clients.filter((c) => c.visit_count === 1);
 
   const list =
@@ -184,17 +198,37 @@ export default function PromotionsPage() {
     );
   }
 
-  function renderMessage(raw: string, code: string, offerText?: string) {
-    let msg = raw
-      .replaceAll("{restaurant}", restaurantName)
-      .replaceAll("{code}", code);
-    if (offerText !== undefined) {
-      msg = msg.replaceAll("{offer}", offerText);
+  function phraseFor(type: OfferType, custom: string): string {
+    if (type === "custom") return custom.trim() || "a special offer";
+    return OFFER_OPTIONS.find((o) => o.id === type)?.phrase || "a special offer";
+  }
+
+  // Build the automatic message per tab
+  function buildMessage(opts: {
+    tab: Tab;
+    offerPhrase: string;
+    validityDays: number;
+    code: string;
+    generalIntro?: string;
+  }): string {
+    const { offerPhrase, validityDays, code, generalIntro } = opts;
+    const r = restaurantName;
+
+    if (tab === "birthday") {
+      return `🎂 Happy Birthday from ${r}! Come in for ${offerPhrase}. Valid for ${validityDays} days. Show this code: ${code}`;
     }
-    if (!raw.includes("{code}")) {
-      msg = `${msg.trim()} Show code: ${code}`;
+    if (tab === "winback") {
+      return `💌 We miss you at ${r}! Come back and enjoy ${offerPhrase}. Valid for ${validityDays} days. Show this code: ${code}`;
     }
-    return msg;
+    if (tab === "welcome") {
+      return `🆕 Welcome to ${r}! Thanks for visiting us. Enjoy ${offerPhrase} — valid for ${validityDays} days. Show this code: ${code}`;
+    }
+    // general
+    const intro = (generalIntro || `Special offer at ${r}!`).replaceAll(
+      "{restaurant}",
+      r
+    );
+    return `${intro} enjoy ${offerPhrase}. Valid for ${validityDays} days. Show this code: ${code}`;
   }
 
   async function sendPromo(client: ClientRow) {
@@ -209,9 +243,15 @@ export default function PromotionsPage() {
     setWorkingId(client.id);
 
     const code = makeCode(prefix);
-    const fullMessage = renderMessage(templates[tab], code);
-    const days = tab === "welcome" ? 14 : 7;
-    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    const fullMessage = buildMessage({
+      tab,
+      offerPhrase: phraseFor(offerType, customOffer),
+      validityDays,
+      code,
+    });
+    const expiresAt = new Date(
+      Date.now() + validityDays * 24 * 60 * 60 * 1000
+    ).toISOString();
 
     await supabase.from("redemptions").insert({
       merchant_id: merchantId,
@@ -242,8 +282,9 @@ export default function PromotionsPage() {
     if (pending.length === 0) return;
 
     setBulkWorking(true);
-    const days = tab === "welcome" ? 14 : 7;
-    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    const expiresAt = new Date(
+      Date.now() + validityDays * 24 * 60 * 60 * 1000
+    ).toISOString();
 
     for (const client of pending) {
       const check = await canSendMessage(merchantId);
@@ -253,7 +294,12 @@ export default function PromotionsPage() {
       }
 
       const code = makeCode(prefix);
-      const fullMessage = renderMessage(templates[tab], code);
+      const fullMessage = buildMessage({
+        tab,
+        offerPhrase: phraseFor(offerType, customOffer),
+        validityDays,
+        code,
+      });
 
       await supabase.from("redemptions").insert({
         merchant_id: merchantId,
@@ -289,12 +335,12 @@ export default function PromotionsPage() {
   }
 
   function getAudienceClients(): ClientRow[] {
-    if (campaignAudience === "all") return clients;
-    if (campaignAudience === "returning")
+    if (generalAudience === "all") return clients;
+    if (generalAudience === "returning")
       return clients.filter((c) => c.visit_count > 1);
-    if (campaignAudience === "new")
+    if (generalAudience === "new")
       return clients.filter((c) => c.visit_count === 1);
-    if (campaignAudience === "lapsed") return winbackClients;
+    if (generalAudience === "lapsed") return winbackClients;
     return clients;
   }
 
@@ -303,25 +349,33 @@ export default function PromotionsPage() {
     const audience = getAudienceClients();
     if (audience.length === 0) return;
 
-    setCampaignSending(true);
-    setCampaignDone(null);
+    setGeneralSending(true);
+    setGeneralDone(null);
 
     const promoType = `general_${Date.now()}`;
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const expiresAt = new Date(
+      Date.now() + generalValidity * 24 * 60 * 60 * 1000
+    ).toISOString();
 
     let sent = 0;
-    let stoppedForCredits = false;
+    let stopped = false;
 
     for (const client of audience) {
       const check = await canSendMessage(merchantId);
       if (check.allowed === false && "reason" in check) {
         setBlocked(blockedMessage(check.reason));
-        stoppedForCredits = true;
+        stopped = true;
         break;
       }
 
       const code = makeCode("PROMO");
-      const fullMessage = renderMessage(campaignTemplate, code, campaignOffer);
+      const fullMessage = buildMessage({
+        tab: "general",
+        offerPhrase: phraseFor(generalOfferType, generalCustomOffer),
+        validityDays: generalValidity,
+        code,
+        generalIntro: generalIdea.intro,
+      });
 
       await supabase.from("redemptions").insert({
         merchant_id: merchantId,
@@ -344,22 +398,19 @@ export default function PromotionsPage() {
       sent++;
     }
 
-    if (stoppedForCredits) {
-      setCampaignDone(`Sent to ${sent} customer${sent === 1 ? "" : "s"}, then paused — out of credits.`);
-    } else {
-      setCampaignDone(
-        `Sent "${campaignTitle}" to ${sent} customer${sent === 1 ? "" : "s"}.`
-      );
-    }
-
-    setCampaignSending(false);
+    setGeneralDone(
+      stopped
+        ? `Sent to ${sent} customer${sent === 1 ? "" : "s"}, then paused — out of credits.`
+        : `Sent "${generalIdea.title}" to ${sent} customer${sent === 1 ? "" : "s"}.`
+    );
+    setGeneralSending(false);
     await loadData(merchantId, restaurantName);
     await checkCredits(merchantId);
   }
 
   if (loading) {
     return (
-      <div className="dash-shell">
+      <div className="promo-container">
         <p style={{ color: "var(--muted)" }}>Loading promotions...</p>
       </div>
     );
@@ -367,16 +418,33 @@ export default function PromotionsPage() {
 
   const pendingCount = list.filter((c) => !latestRedemption(c.id, tab)).length;
   const audienceCount = getAudienceClients().length;
-  const previewGeneral = renderMessage(campaignTemplate, "PROMO-7K2P", campaignOffer);
+
+  const previewMessage = buildMessage({
+    tab: tab === "general" ? "general" : tab,
+    offerPhrase: phraseFor(
+      tab === "general" ? generalOfferType : offerType,
+      tab === "general" ? generalCustomOffer : customOffer
+    ),
+    validityDays: tab === "general" ? generalValidity : validityDays,
+    code: prefix === "PROMO" ? "PROMO-7K2P" : `${prefix}-7K2P`,
+    generalIntro: tab === "general" ? generalIdea.intro : undefined,
+  });
+
+  const activeOfferType = tab === "general" ? generalOfferType : offerType;
+  const setActiveOfferType = tab === "general" ? setGeneralOfferType : setOfferType;
+  const activeCustom = tab === "general" ? generalCustomOffer : customOffer;
+  const setActiveCustom = tab === "general" ? setGeneralCustomOffer : setCustomOffer;
+  const activeValidity = tab === "general" ? generalValidity : validityDays;
+  const setActiveValidity = tab === "general" ? setGeneralValidity : setValidityDays;
 
   return (
-    <div className="dash-shell">
+    <div className="promo-container">
       <div className="dash-top">
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <Link href="/dashboard" className="btn btn-outline" style={{ padding: "8px 12px" }}>
             <ArrowLeft size={16} /> Dashboard
           </Link>
-          <span className="dash-title">Rekap · Promotions</span>
+          <span className="dash-title">Promotions</span>
         </div>
       </div>
 
@@ -395,7 +463,8 @@ export default function PromotionsPage() {
         </div>
       )}
 
-      <div className="promo-tabs">
+      {/* Tabs */}
+      <div className="promo-tab-row">
         <button
           className={`promo-tab ${tab === "birthday" ? "active" : ""}`}
           onClick={() => setTab("birthday")}
@@ -418,48 +487,140 @@ export default function PromotionsPage() {
           className={`promo-tab ${tab === "general" ? "active" : ""}`}
           onClick={() => setTab("general")}
         >
-          📢 General Promo
+          📢 General
         </button>
       </div>
 
-      {tab !== "general" ? (
-        <>
-          <div className="dash-card">
-            <div className="field-label">
-              {label} message template — you can edit the full text
-            </div>
-            <textarea
-              className="offer-input"
-              style={{ minHeight: 96, resize: "vertical" }}
-              value={templates[tab].replaceAll("{restaurant}", restaurantName)}
-              onChange={(e) =>
-                setTemplates((t) => ({ ...t, [tab]: e.target.value }))
-              }
-            />
-            <p style={{ fontSize: 12, color: "var(--muted)" }}>
-              Codes are generated automatically per customer. Keep {"{code}"} where you want it to
-              appear — or Rekap will add it at the end. Restaurant:{" "}
-              <strong>{restaurantName}</strong>
-            </p>
+      {/* GENERAL — pick idea */}
+      {tab === "general" && (
+        <div className="q-card">
+          <div className="q-label">Campaign type</div>
+          <div className="q-hint">Pick a ready-made campaign idea.</div>
+          <div className="promo-tab-row" style={{ marginBottom: 8 }}>
+            {GENERAL_IDEAS.map((idea) => (
+              <button
+                key={idea.title}
+                type="button"
+                className={`promo-tab ${generalIdea.title === idea.title ? "active" : ""}`}
+                onClick={() => setGeneralIdea(idea)}
+              >
+                {idea.title}
+              </button>
+            ))}
           </div>
+        </div>
+      )}
 
-          {list.length > 0 && (
-            <div
-              className="dash-card"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                flexWrap: "wrap",
-              }}
+      {/* QUESTION: WHAT DO YOU OFFER */}
+      <div className="q-card">
+        <div className="q-label">What do you offer?</div>
+        <div className="q-hint">
+          We'll write the full message for you — no typing needed.
+        </div>
+        <div className="offer-grid">
+          {OFFER_OPTIONS.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              className={`offer-option ${activeOfferType === o.id ? "selected" : ""}`}
+              onClick={() => setActiveOfferType(o.id)}
             >
-              <div style={{ fontSize: 14 }}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+        {activeOfferType === "custom" && (
+          <input
+            className="text-input"
+            style={{ marginTop: 10 }}
+            placeholder="e.g. a free coffee with breakfast"
+            value={activeCustom}
+            onChange={(e) => setActiveCustom(e.target.value)}
+          />
+        )}
+      </div>
+
+      {/* QUESTION: HOW LONG IS IT VALID */}
+      <div className="q-card">
+        <div className="q-label">How long is it valid?</div>
+        <div className="validity-row">
+          {[7, 14, 30].map((d) => (
+            <button
+              key={d}
+              type="button"
+              className={`validity-pill ${activeValidity === d ? "selected" : ""}`}
+              onClick={() => setActiveValidity(d)}
+            >
+              {d} days
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* AUTO-GENERATED MESSAGE PREVIEW */}
+      <div className="q-card">
+        <div className="q-label">Generated message</div>
+        <div className="q-hint">
+          This is exactly what your customer will receive. Rekap adds a unique code per person.
+        </div>
+        <div className="generated-preview">{previewMessage}</div>
+      </div>
+
+      {/* SEND TO WHOM (general only) */}
+      {tab === "general" && (
+        <div className="q-card">
+          <div className="q-label">Send to which customers?</div>
+          <div className="promo-tab-row" style={{ marginTop: 6, marginBottom: 0 }}>
+            {(
+              [
+                { id: "all", label: `All (${clients.length})` },
+                { id: "returning", label: `Returning (${clients.filter((c) => c.visit_count > 1).length})` },
+                { id: "new", label: `New (${welcomeClients.length})` },
+                { id: "lapsed", label: `Lapsed (${winbackClients.length})` },
+              ] as { id: Audience; label: string }[]
+            ).map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className={`promo-tab ${generalAudience === a.id ? "active" : ""}`}
+                onClick={() => setGeneralAudience(a.id)}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* SEND ACTION */}
+      {tab === "general" ? (
+        <div className="q-card">
+          <button
+            className="btn btn-primary btn-block"
+            disabled={generalSending || audienceCount === 0 || !!blocked}
+            onClick={sendGeneralCampaign}
+          >
+            <Send size={16} />{" "}
+            {generalSending
+              ? "Sending..."
+              : `Send to ${audienceCount} customer${audienceCount === 1 ? "" : "s"}`}
+          </button>
+          {generalDone && (
+            <div className="alert alert-success" style={{ marginTop: 12 }}>
+              {generalDone}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          {list.length > 0 && (
+            <div className="q-card">
+              <div style={{ fontSize: 14, marginBottom: 10 }}>
                 <strong>{pendingCount}</strong> of {list.length} {label} customer
                 {list.length === 1 ? "" : "s"} waiting for a code
               </div>
               <button
-                className="btn btn-primary"
+                className="btn btn-primary btn-block"
                 disabled={bulkWorking || pendingCount === 0 || !!blocked}
                 onClick={generateAll}
               >
@@ -472,7 +633,7 @@ export default function PromotionsPage() {
           )}
 
           {list.length === 0 ? (
-            <div className="dash-card">
+            <div className="q-card">
               <p style={{ fontSize: 14, color: "var(--muted)" }}>
                 No customers in this group right now.
               </p>
@@ -480,8 +641,6 @@ export default function PromotionsPage() {
           ) : (
             list.map((c) => {
               const red = latestRedemption(c.id, tab);
-              const previewCode = red?.code || makeCode(prefix);
-              const previewMessage = renderMessage(templates[tab], previewCode);
               const isExpired =
                 red?.expires_at && new Date(red.expires_at).getTime() < Date.now();
 
@@ -550,193 +709,77 @@ export default function PromotionsPage() {
                       </div>
                     </>
                   ) : (
-                    <>
-                      <div
-                        style={{
-                          background: "var(--bg-subtle)",
-                          border: "1px dashed var(--line)",
-                          borderRadius: 10,
-                          padding: 12,
-                          marginTop: 8,
-                          fontSize: 13,
-                          color: "var(--muted)",
-                        }}
+                    <div className="promo-actions">
+                      <button
+                        className="btn btn-primary"
+                        disabled={workingId === c.id || !!blocked}
+                        onClick={() => sendPromo(c)}
                       >
-                        <div style={{ fontSize: 11, marginBottom: 4 }}>Message preview:</div>
-                        {previewMessage}
-                      </div>
-                      <div className="promo-actions">
-                        <button
-                          className="btn btn-primary"
-                          disabled={workingId === c.id || !!blocked}
-                          onClick={() => sendPromo(c)}
-                        >
-                          <Gift size={15} />{" "}
-                          {workingId === c.id ? "Generating..." : `Send ${label} offer`}
-                        </button>
-                      </div>
-                    </>
+                        <Gift size={15} />{" "}
+                        {workingId === c.id ? "Generating..." : `Send ${label} offer`}
+                      </button>
+                    </div>
                   )}
                 </div>
               );
             })
           )}
         </>
-      ) : (
-        <div className="campaign-box">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600, marginBottom: 14 }}>
-            <Megaphone size={18} color="var(--accent)" /> Create a general promotion
-          </div>
-
-          <div className="field-label">Quick templates (auto-filled with your restaurant name)</div>
-          <div className="promo-tabs" style={{ marginBottom: 16 }}>
-            {CAMPAIGN_IDEAS.map((idea) => (
-              <button
-                key={idea.title}
-                type="button"
-                className="promo-tab"
-                onClick={() => applyCampaignTemplate(idea)}
-              >
-                {idea.title}
-              </button>
-            ))}
-          </div>
-
-          <div className="campaign-grid">
-            <div>
-              <label className="field-label">Campaign name (internal)</label>
-              <input
-                className="offer-input"
-                value={campaignTitle}
-                onChange={(e) => setCampaignTitle(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="field-label">Offer (replaces {"{offer}"})</label>
-              <input
-                className="offer-input"
-                value={campaignOffer}
-                onChange={(e) => setCampaignOffer(e.target.value)}
-                placeholder="e.g. 20% off your next meal"
-              />
-            </div>
-          </div>
-
-          <label className="field-label">Full message template (editable)</label>
-          <textarea
-            className="offer-input"
-            style={{ minHeight: 100, resize: "vertical" }}
-            value={campaignTemplate}
-            onChange={(e) => setCampaignTemplate(e.target.value)}
-          />
-          <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 12 }}>
-            Codes are generated automatically per customer. Keep {"{code}"} where you want it to
-            appear — or Rekap will add it at the end.
-          </p>
-
-          <div className="field-label">Send to which customers?</div>
-          <div className="promo-tabs" style={{ marginTop: 4 }}>
-            {(
-              [
-                { id: "all", label: `All (${clients.length})` },
-                { id: "returning", label: `Returning (${clients.filter((c) => c.visit_count > 1).length})` },
-                { id: "new", label: `New (${welcomeClients.length})` },
-                { id: "lapsed", label: `Lapsed (${winbackClients.length})` },
-              ] as { id: Audience; label: string }[]
-            ).map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                className={`promo-tab ${campaignAudience === a.id ? "active" : ""}`}
-                onClick={() => setCampaignAudience(a.id)}
-              >
-                {a.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="field-label" style={{ marginTop: 14 }}>
-            Preview (first customer message)
-          </div>
-          <div className="campaign-preview">{previewGeneral}</div>
-
-          {campaignDone && (
-            <div className="alert alert-success" style={{ marginTop: 12 }}>
-              {campaignDone}
-            </div>
-          )}
-
-          <div className="promo-actions" style={{ marginTop: 14 }}>
-            <button
-              className="btn btn-primary"
-              disabled={campaignSending || audienceCount === 0 || !!blocked}
-              onClick={sendGeneralCampaign}
-            >
-              <Send size={15} />{" "}
-              {campaignSending
-                ? "Sending..."
-                : `Send to ${audienceCount} customer${audienceCount === 1 ? "" : "s"}`}
-            </button>
-          </div>
-
-          <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 10 }}>
-            Codes like PROMO-7K2P are generated automatically for each customer (valid 7 days). No
-            typing needed.
-          </p>
-
-          {redemptions.filter((r) => r.promotion_type.startsWith("general_")).length > 0 && (
-            <div style={{ marginTop: 20 }}>
-              <div className="field-label">Recent general promo codes</div>
-              {redemptions
-                .filter((r) => r.promotion_type.startsWith("general_"))
-                .slice(0, 20)
-                .map((r) => {
-                  const client = clients.find((c) => c.id === r.client_id);
-                  const isExpired =
-                    r.expires_at && new Date(r.expires_at).getTime() < Date.now();
-                  return (
-                    <div key={r.id} className="promo-card">
-                      <div className="promo-header">
-                        <span className="promo-phone">{client?.phone || "Client"}</span>
-                        <span style={{ fontSize: 11, color: "var(--muted)" }}>
-                          {r.expires_at &&
-                            `${isExpired ? "Expired" : "Expires"} ${new Date(
-                              r.expires_at
-                            ).toLocaleDateString()}`}
-                        </span>
-                      </div>
-                      <div style={{ marginTop: 6 }}>
-                        <span className="code-pill">{r.code}</span>
-                      </div>
-                      <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
-                        {r.offer_text}
-                      </p>
-                      <div className="promo-actions">
-                        {r.redeemed_at ? (
-                          <span
-                            className="rating-badge rating-good"
-                            style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
-                          >
-                            <CheckCircle2 size={13} /> Redeemed
-                          </span>
-                        ) : isExpired ? (
-                          <span className="rating-badge rating-bad">Expired</span>
-                        ) : (
-                          <button
-                            className="btn btn-primary"
-                            onClick={() => markRedeemed(r)}
-                          >
-                            Mark redeemed
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-        </div>
       )}
+
+      {/* RECENT GENERAL CODES */}
+      {tab === "general" &&
+        redemptions.filter((r) => r.promotion_type.startsWith("general_")).length > 0 && (
+          <div className="q-card">
+            <div className="q-label">Recent general promo codes</div>
+            {redemptions
+              .filter((r) => r.promotion_type.startsWith("general_"))
+              .slice(0, 20)
+              .map((r) => {
+                const client = clients.find((c) => c.id === r.client_id);
+                const isExpired =
+                  r.expires_at && new Date(r.expires_at).getTime() < Date.now();
+                return (
+                  <div key={r.id} className="promo-card">
+                    <div className="promo-header">
+                      <span className="promo-phone">{client?.phone || "Client"}</span>
+                      <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                        {r.expires_at &&
+                          `${isExpired ? "Expired" : "Expires"} ${new Date(
+                            r.expires_at
+                          ).toLocaleDateString()}`}
+                      </span>
+                    </div>
+                    <div style={{ marginTop: 6 }}>
+                      <span className="code-pill">{r.code}</span>
+                    </div>
+                    <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
+                      {r.offer_text}
+                    </p>
+                    <div className="promo-actions">
+                      {r.redeemed_at ? (
+                        <span
+                          className="rating-badge rating-good"
+                          style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+                        >
+                          <CheckCircle2 size={13} /> Redeemed
+                        </span>
+                      ) : isExpired ? (
+                        <span className="rating-badge rating-bad">Expired</span>
+                      ) : (
+                        <button
+                          className="btn btn-primary"
+                          onClick={() => markRedeemed(r)}
+                        >
+                          Mark redeemed
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        )}
     </div>
   );
 }
