@@ -46,7 +46,7 @@ export default function CashierPage() {
 
   async function checkCredits(mid: string) {
     const result = await canSendMessage(mid);
-    if (!result.allowed) {
+    if (result.allowed === false && "reason" in result) {
       setBlocked(blockedMessage(result.reason));
     } else {
       setBlocked(null);
@@ -87,11 +87,11 @@ export default function CashierPage() {
     setMessage(null);
     if (!cashier) return;
 
-    // Re-check credits before saving
     const check = await canSendMessage(cashier.merchant_id);
-    if (!check.allowed) {
-      setBlocked(blockedMessage(check.reason));
-      setMessage({ type: "error", text: blockedMessage(check.reason) });
+    if (check.allowed === false && "reason" in check) {
+      const msg = blockedMessage(check.reason);
+      setBlocked(msg);
+      setMessage({ type: "error", text: msg });
       return;
     }
 
@@ -162,7 +162,6 @@ export default function CashierPage() {
           status: "pending",
         });
 
-        // Deduct 1 credit for the queued survey
         await deductOneCredit(cashier.merchant_id);
       }
 
