@@ -232,7 +232,6 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* PAUSED / OUT-OF-CREDITS BANNER */}
       {outOfCredits ? (
         <div className="trial-banner trial-expired">
           <div className="trial-banner-top">
@@ -267,7 +266,6 @@ export default function DashboardPage() {
         </div>
       ) : null}
 
-      {/* CREDIT BAR */}
       <div className="credit-bar">
         <div className="credit-bar-top">
           <span
@@ -378,8 +376,17 @@ export default function DashboardPage() {
               </thead>
               <tbody>
                 {clients.map((c) => (
-                  <tr key={c.id}>
-                    <td style={{ fontWeight: 600 }}>{c.phone}</td>
+                  <tr
+                    key={c.id}
+                    onClick={() => router.push(`/clients/${c.id}`)}
+                    style={{ cursor: "pointer" }}
+                    className="clickable-row"
+                  >
+                    <td style={{ fontWeight: 600 }}>
+                      <Link href={`/clients/${c.id}`} style={{ color: "inherit" }}>
+                        {c.phone}
+                      </Link>
+                    </td>
                     <td>{c.visit_count}</td>
                     <td>{timeAgo(c.last_visit_at)}</td>
                     <td>{statusTag(c)}</td>
