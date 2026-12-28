@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
       email,
     });
 
-    if (!init.ok) {
+    if (init.ok === false && "error" in init) {
       await supabaseAdmin
         .from("payments")
         .update({ status: "failed" })
@@ -63,20 +63,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await supabaseAdmin
-      .from("payments")
-      .update({
-        paynow_pay_url: init.payurl,
-        paynow_poll_url: init.pollurl,
-      })
-      .eq("id", payment.id);
+    // TypeScript now knows init is the success variant
+    if (init.ok) {
+      await supabaseAdmin
+        .from("payments")
+        .update({
+          paynow_pay_url: init.payurl,
+          paynow_poll_url: init.pollurl,
+        })
+        .eq("id", payment.id);
 
-    return NextResponse.json({
-      ok: true,
-      reference,
-      payurl: init.payurl,
-      pollurl: init.pollurl,
-    });
+      return NextResponse.json({
+        ok: true,
+        reference,
+        payurl: init.payurl,
+        pollurl: init.pollurl,
+      });
+    }
+
+    return NextResponse.json(
+      { error: "Unexpected PayNow response." },
+      { status: 500 }
+    );
   } catch (err: any) {
     return NextResponse.json(
       { error: err?.message || "Server error" },
