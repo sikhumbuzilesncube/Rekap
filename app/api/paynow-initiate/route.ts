@@ -4,17 +4,24 @@ import { initiatePaynow } from "../../../lib/paynow";
 
 export async function POST(req: NextRequest) {
   try {
-    const { merchantId, kind, plan, credits_added, amount_usd, email } =
-      await req.json();
+    const body = await req.json();
+    const { merchantId, kind, plan, credits_added, amount_usd, email } = body;
 
     if (!merchantId || !kind || !amount_usd) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
     }
 
-    const supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !serviceKey) {
+      return NextResponse.json(
+        { error: "Server env vars missing (SUPABASE_SERVICE_ROLE_KEY)." },
+        { status: 500 }
+      );
+    }
+
+    const supabaseAdmin = createClient(supabaseUrl, serviceKey);
 
     const reference = `REK-${Date.now()}-${Math.floor(
       Math.random() * 9000 + 1000
@@ -63,8 +70,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // TypeScript now knows init is the success variant
-    if (init.ok) {
+    if (init.ok === true && "payurl" in init) {
       await supabaseAdmin
         .from("payments")
         .update({
