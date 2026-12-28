@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
@@ -27,7 +27,7 @@ const TOPUPS = [
   { credits: 1000, price: 25 },
 ];
 
-export default function PricingPage() {
+function PricingInner() {
   const router = useRouter();
   const params = useSearchParams();
 
@@ -237,5 +237,13 @@ export default function PricingPage() {
         </p>
       </div>
     </div>
+  );
+}
+
+export default function PricingPage() {
+  return (
+    <Suspense fallback={<div className="dash-shell"><p style={{ color: "var(--muted)" }}>Loading...</p></div>}>
+      <PricingInner />
+    </Suspense>
   );
 }
