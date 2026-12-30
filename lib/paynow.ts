@@ -1,21 +1,44 @@
-import crypto from "crypto";
+/**
+ * PayNow SDK Integration — Rekap (GatekeeperAI)
+ * Uses the official `paynow` npm package — same SDK ID as VeriBuild (25438).
+ */
 
-export function paynowHash(
-  values: Record<string, string>,
-  integrationKey: string
-): string {
-  const concatenated = Object.values(values).join("") + integrationKey;
-  return crypto.createHash("sha512").update(concatenated).digest("hex").toUpperCase();
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+let Paynow: any;
+try {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  Paynow = require("paynow").Paynow;
+} catch {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const mod = require("paynow");
+  Paynow = mod.Paynow || mod.default?.Paynow || mod;
 }
 
-export function verifyPaynowHash(
-  params: Record<string, string>,
-  integrationKey: string
-): boolean {
-  const { hash, ...rest } = params;
-  if (!hash) return false;
-  const expected = paynowHash(rest, integrationKey);
-  return expected === hash.toUpperCase();
+const PAYNOW_CONFIG = {
+  integrationId:
+    process.env.PAYNOW_SDK_INTEGRATION_ID ||
+    process.env.PAYNOW_INTEGRATION_ID ||
+    "25438",
+  integrationKey:
+    process.env.PAYNOW_SDK_INTEGRATION_KEY ||
+    process.env.PAYNOW_INTEGRATION_KEY ||
+    "",
+  resultUrl:
+    process.env.PAYNOW_RESULT_URL ||
+    "https://rekap.gatekeeperai.co.zw/api/paynow-webhook",
+  returnUrl:
+    process.env.PAYNOW_RETURN_URL ||
+    "https://rekap.gatekeeperai.co.zw/pricing",
+};
+
+export function getPaynowInstance() {
+  const paynow = new Paynow(
+    PAYNOW_CONFIG.integrationId,
+    PAYNOW_CONFIG.integrationKey
+  );
+  paynow.resultUrl = PAYNOW_CONFIG.resultUrl;
+  paynow.returnUrl = PAYNOW_CONFIG.returnUrl;
+  return paynow;
 }
 
 export type InitiateResult =
@@ -28,79 +51,51 @@ export async function initiatePaynow(input: {
   info: string;
   email?: string;
 }): Promise<InitiateResult> {
-  const id = process.env.PAYNOW_INTEGRATION_ID;
-  const key = process.env.PAYNOW_INTEGRATION_KEY;
-  const returnUrl = process.env.PAYNOW_RETURN_URL;
-  const resultUrl = process.env.PAYNOW_RESULT_URL;
+  try {
+    const paynow = getPaynowInstance();
+    const payment = paynow.createPayment(
+      input.reference,
+      input.email || "noreply@gatekeeperai.co.zw"
+    );
+    payment.add(input.info, input.amount);
 
-  if (!id || !key || !returnUrl || !resultUrl) {
-    return { ok: false, error: "PayNow env vars missing." };
-  }
+    const response = await paynow.send(payment);
 
-  const fields: Record<string, string> = {
-    id,
-    reference: input.reference,
-    amount: input.amount.toFixed(2),
-    info: input.info,
-    returnurl: returnUrl,
-    resulturl: resultUrl,
-    authemail: input.email || "",
-    status: "Message",
-  };
+    if (!response.success) {
+      return {
+        ok: false,
+        error: response.error || "PayNow rejected the request.",
+      };
+    }
 
-  const hash = paynowHash(fields, key);
-
-  const body = new URLSearchParams({ ...fields, hash }).toString();
-
-  // PayNow uses the same endpoint for sandbox and live — sandbox is determined by the Integration ID/Key
-  const endpoint = "https://www.paynow.co.zw/interface/initiatetransaction";
-
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
-
-  const text = await res.text();
-  const params = new URLSearchParams(text);
-
-  const status = params.get("status") || "";
-  const browserurl = params.get("browserurl") || "";
-  const pollurl = params.get("pollurl") || "";
-  const receivedHash = params.get("hash") || "";
-
-  if (status.toLowerCase() !== "ok" || !browserurl || !pollurl) {
     return {
-      ok: false,
-      error: params.get("error") || `PayNow status: ${status}`,
+      ok: true,
+      payurl: response.redirectUrl,
+      pollurl: response.pollUrl,
     };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || "PayNow SDK error." };
   }
-
-  // Verify returned hash
-  const verifyParams: Record<string, string> = {};
-  params.forEach((v, k) => {
-    if (k !== "hash") verifyParams[k] = v;
-  });
-  const expected = paynowHash(verifyParams, key);
-  if (receivedHash && expected !== receivedHash.toUpperCase()) {
-    return { ok: false, error: "Hash mismatch on initiate." };
-  }
-
-  return { ok: true, payurl: browserurl, pollurl };
 }
 
-export async function pollPaynow(pollurl: string): Promise<{
+export async function pollPaynow(pollUrl: string): Promise<{
   paid: boolean;
   status: string;
-  raw: Record<string, string>;
 }> {
-  const res = await fetch(pollurl, { method: "POST" });
-  const text = await res.text();
-  const params = new URLSearchParams(text);
-  const raw: Record<string, string> = {};
-  params.forEach((v, k) => {
-    raw[k] = v;
-  });
-  const status = raw["status"] || "";
-  return { paid: status.toLowerCase() === "paid", status, raw };
+  try {
+    const paynow = getPaynowInstance();
+    const result = await paynow.pollTransaction(pollUrl);
+    const statusStr = String(result.status || "").toLowerCase();
+
+    const paid =
+      statusStr === "paid" ||
+      statusStr === "completed" ||
+      statusStr === "successful" ||
+      (result as any).paid === true ||
+      (result as any).paid === "true";
+
+    return { paid, status: result.status || "Unknown" };
+  } catch (err: any) {
+    return { paid: false, status: err?.message || "Error" };
+  }
 }
